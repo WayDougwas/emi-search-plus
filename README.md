@@ -1,4 +1,4 @@
-<p align="center"><img src="resources/emisearchplus_logo.png" width="96" alt="EMI Search Plus"></p>
+<p align="center"><img src="common/src/main/resources/emisearchplus_logo.png" width="96" alt="EMI Search Plus"></p>
 
 <h1 align="center">EMI Search Plus (EMIS+)</h1>
 
@@ -35,7 +35,7 @@ Press **F1** in game for the full list, with clickable examples.
 | Fabric | Fabric Loader 0.16.14+, Fabric API, [EMI](https://modrinth.com/mod/emi) 1.1.24+ for Fabric. [Mod Menu](https://modrinth.com/mod/modmenu) is optional and adds a "Config" button. |
 | NeoForge | NeoForge 21.1+, [EMI](https://modrinth.com/mod/emi) 1.1.24+ for NeoForge |
 
-This branch is the Minecraft 1.21.1 version. The Minecraft 26.x version (which needs SEMI) is built from the `multiloader-26x` branch.
+This branch is the Minecraft 1.21.1 version. The Minecraft 26.x version (which needs SEMI) is on the [`26.x`](https://github.com/WayDougwas/emi-search-plus/tree/26.x) branch.
 
 ## Building
 
