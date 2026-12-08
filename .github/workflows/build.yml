@@ -1,9 +1,9 @@
 name: Build
 
+# Every push and pull request: build both jars and keep them as run artifacts. Releasing is in release.yml.
 on:
   push:
     branches: ['**']
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -13,10 +13,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        mc: ['1.20.1']
     steps:
       - uses: actions/checkout@v4
 
@@ -30,91 +26,16 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build (Minecraft ${{ matrix.mc }}, Fabric + Forge)
+      - name: Build (Fabric + Forge)
         run: |
           chmod +x gradlew
-          ./gradlew build -Pmc=${{ matrix.mc }} --no-daemon
+          ./gradlew build --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
-          name: emi-search-plus-${{ matrix.mc }}
+          name: emi-search-plus-${{ github.sha }}
           # Only the finished jars, not the "-dev" ones
           path: |
             fabric/build/libs/emi-search-plus-*-fabric.jar
             forge/build/libs/emi-search-plus-*-forge.jar
           if-no-files-found: error
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-
-      # Tags name the Minecraft version too (v1.7.0+1.20.1), so each Minecraft branch can release the same mod_version.
-      - name: Check tag matches mod_version and mc
-        run: |
-          VERSION=$(grep '^mod_version=' gradle.properties | cut -d= -f2)
-          MC=$(grep '^mc=' gradle.properties | cut -d= -f2)
-          if [ "${GITHUB_REF_NAME}" != "v${VERSION}+${MC}" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match v${VERSION}+${MC} (mod_version and mc in gradle.properties)"
-            exit 1
-          fi
-
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: emi-search-plus-*
-          path: dist
-          merge-multiple: true
-
-      - name: Create release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        # The artifacts keep their fabric/build/libs and forge/build/libs folders, so look in all of dist/.
-        run: |
-          gh release create "${GITHUB_REF_NAME}" $(find dist -name '*.jar' | sort) \
-            --title "EMI Search Plus (EMIS+) ${GITHUB_REF_NAME#v}" \
-            --generate-notes
-
-  # Uploads to CurseForge with Mod Publish Plugin (./gradlew publishMods), one file per Minecraft version and loader.
-  # Set up once in the GitHub repo (Settings > Secrets and variables > Actions):
-  #   secret   CURSEFORGE_TOKEN       API token from https://legacy.curseforge.com/account/api-tokens
-  #   variable CURSEFORGE_PROJECT_ID  the project id shown on the CurseForge project page
-  # Without the variable this job is skipped, so tags still make GitHub releases.
-  curseforge:
-    if: startsWith(github.ref, 'refs/tags/v') && vars.CURSEFORGE_PROJECT_ID != ''
-    needs: release
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        mc: ['1.20.1']
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          # 17 is the mod's toolchain; Gradle itself runs on 21 (Architectury Loom needs it). The last one is the default.
-          java-version: |
-            17
-            21
-
-      - uses: gradle/actions/setup-gradle@v4
-
-      - name: Check CHANGELOG.md is for this version
-        run: |
-          VERSION=$(grep '^mod_version=' gradle.properties | cut -d= -f2)
-          if ! grep -m1 '^#' CHANGELOG.md | grep -qF "$VERSION"; then
-            echo "::error::The first heading of CHANGELOG.md does not mention $VERSION. Update it before tagging."
-            exit 1
-          fi
-
-      - name: Upload to CurseForge (Minecraft ${{ matrix.mc }}, Fabric + Forge)
-        env:
-          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
-          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
-        run: |
-          chmod +x gradlew
-          ./gradlew publishMods -Pmc=${{ matrix.mc }} --no-daemon

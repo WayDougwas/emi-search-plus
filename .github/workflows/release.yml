@@ -1,0 +1,80 @@
+name: Release
+
+# Publishes mod_version for this branch's Minecraft version (mod_version and mc in gradle.properties):
+# a GitHub release tagged v<mod_version>+<mc> with both jars, and the CurseForge upload.
+# Start it either way:
+#   - Actions > Release > Run workflow, on this branch (creates the tag), or
+#   - push the tag yourself: git tag v1.7.0+1.20.1 && git push origin v1.7.0+1.20.1
+# CurseForge needs, under Settings > Secrets and variables > Actions: the secret CURSEFORGE_TOKEN and the
+# variable CURSEFORGE_PROJECT_ID. Without the variable, only the GitHub release is made.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the release tag
+        id: tag
+        run: |
+          VERSION=$(grep '^mod_version=' gradle.properties | cut -d= -f2)
+          MC=$(grep '^mc=' gradle.properties | cut -d= -f2)
+          TAG="v${VERSION}+${MC}"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "${TAG}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match ${TAG} (mod_version and mc in gradle.properties)"
+            exit 1
+          fi
+          if [ "${GITHUB_REF_TYPE}" != "tag" ] && git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null; then
+            echo "::error::${TAG} is already released. Raise mod_version in gradle.properties first."
+            exit 1
+          fi
+          if ! grep -m1 '^#' CHANGELOG.md | grep -qF "${VERSION}"; then
+            echo "::error::The first heading of CHANGELOG.md does not mention ${VERSION}. Update it first."
+            exit 1
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "mc=${MC}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # 17 is the mod's toolchain; Gradle itself runs on 21 (Architectury Loom needs it). The last one is the default.
+          java-version: |
+            17
+            21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build (Minecraft ${{ steps.tag.outputs.mc }}, Fabric + Forge)
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon
+
+      # From "Run workflow" this also creates the tag, on the commit that was built.
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          gh release create "${TAG}" fabric/build/libs/emi-search-plus-*-fabric.jar forge/build/libs/emi-search-plus-*-forge.jar \
+            --target "${GITHUB_SHA}" \
+            --title "EMI Search Plus (EMIS+) ${TAG#v}" \
+            --generate-notes
+
+      # The same jars, one CurseForge file per loader (Mod Publish Plugin, see fabric/ and forge/build.gradle).
+      - name: Upload to CurseForge
+        if: vars.CURSEFORGE_PROJECT_ID != ''
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+        run: ./gradlew publishMods --no-daemon
