@@ -22,5 +22,6 @@ bin/
 .DS_Store
 Thumbs.db
 
-# Jars collected by scripts/test-all.sh
+# Local helper scripts and the jars they collect
+scripts/
 dist/

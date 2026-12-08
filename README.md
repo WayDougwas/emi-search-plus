@@ -56,7 +56,14 @@ The mixins that hook vanilla methods (`Screen.init`, `render`, `keyPressed`...) 
 
 ## Testing
 
-`bash scripts/test-all.sh` (Git Bash on Windows) builds, runs the unit tests (parser, calculator, text normalization), then starts a dev client on each loader. On the title screen the in-game self-test (`common/.../SelfTest.java`) checks:
+```sh
+./gradlew build                                # build + unit tests (parser, calculator, text normalization)
+./gradlew :fabric:runClient -Pselftest         # in-game self-test, dev client; the game closes by itself
+./gradlew :neoforge:runClient -Pselftest
+./gradlew :fabric:prodClient -Pselftest        # the same self-test on the Fabric release jar, in the real game
+```
+
+On the title screen the in-game self-test (`common/.../SelfTest.java`) checks:
 - that every mixin applied, with Mixin's injection counting turned on, so a hook that misses its target fails instead of being skipped
 - the Extended+ query
 - the highlight styles
@@ -65,13 +72,13 @@ The mixins that hook vanilla methods (`Screen.init`, `render`, `keyPressed`...) 
 - the EMI config group
 - the help screen
 
-It then writes `<loader>/run/1.21.1/selftest-report.txt` and closes the game. On Fabric it also runs the self-test a second time, with `./gradlew :fabric:prodClient`, on the release jar inside the real intermediary-named game, so the remapped mixin names are checked too. Options: `--no-game` (build and unit tests only) and `--loader fabric` (one loader). The jars are copied to `dist/`.
+It then writes `selftest-report.txt` into the run folder (`fabric/run/1.21.1/`, `fabric/run/prod-1.21.1/` or `neoforge/run/1.21.1/`) and closes the game. `prodClient` matters on Fabric: the dev client runs with Mojang names, so only the real, intermediary-named game checks the remapped mixin names in the release jar.
 
 The self-test doesn't join a world. Check the recipe search bar, slot highlighting and the hover menu by hand.
 
 ## Publishing a release
 
-Pushing a tag `v<mod_version>` (for example `v1.7.0`) builds every version, creates a GitHub release with the two jars, and uploads them to CurseForge, one file per Minecraft version and loader. Each file is tagged with its Minecraft version, loader, Java 21 and Client, and is linked to EMI (required). The Fabric files are also linked to Fabric API (required) and Mod Menu (optional).
+Pushing a tag `v<mod_version>` (for example `v1.7.0`) builds every version, creates a GitHub release with the two jars, and uploads them to CurseForge with `./gradlew publishMods`, one file per Minecraft version and loader. Each file is tagged with its Minecraft version, loader, Java 21 and Client, and is linked to EMI (required). The Fabric files are also linked to Fabric API (required) and Mod Menu (optional).
 
 One-time setup, in the GitHub repository under **Settings > Secrets and variables > Actions**:
 
@@ -84,10 +91,10 @@ Without `CURSEFORGE_PROJECT_ID`, tags still make the GitHub release and the Curs
 
 Before tagging, set `mod_version` in `gradle.properties` and put the release notes in `CHANGELOG.md`. Its first heading must contain the version, or the upload stops. A version with `beta` or `alpha` in it is uploaded as a Beta or Alpha file.
 
-To check what would be uploaded without sending anything:
+Uploads use [Mod Publish Plugin](https://modmuss50.github.io/mod-publish-plugin/), set up in `fabric/build.gradle` and `neoforge/build.gradle`. To check what would be uploaded without sending anything, run it without `CURSEFORGE_TOKEN`. It then only does a dry run and prints the file, name and dependencies:
 
 ```
-python scripts/publish_curseforge.py dist --dry-run
+./gradlew publishMods
 ```
 
 ## License
