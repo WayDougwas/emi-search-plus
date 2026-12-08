@@ -33,7 +33,7 @@ body:
         - Recipe screen search bar
         - Help screen
         - '"Search by" menu (hovered item)'
-        - Config screen
+        - Config screen (EMI config, Mod Menu or the NeoForge mods list)
         - Other
     validations:
       required: true
@@ -51,27 +51,52 @@ body:
     validations:
       required: true
 
+  - type: dropdown
+    id: minecraft
+    attributes:
+      label: Minecraft version
+      options:
+        - "26.3"
+        - "26.2"
+        - "26.1.2"
+        - "1.21.1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: loader
+    attributes:
+      label: Mod loader
+      options:
+        - Fabric
+        - NeoForge
+    validations:
+      required: true
+
+  - type: input
+    id: loader_version
+    attributes:
+      label: Loader version
+      description: Fabric Loader + Fabric API versions, or the NeoForge version.
+      placeholder: "Fabric Loader 0.19.5, Fabric API 0.169.0+26.3  /  NeoForge 26.3.0.119"
+
   - type: input
     id: version
     attributes:
       label: EMI Search Plus version
-      placeholder: "1.6.1"
+      description: From the jar name or the mods list.
+      placeholder: "2.0.0+26.3"
     validations:
       required: true
 
   - type: input
     id: emi
     attributes:
-      label: EMI version
-      placeholder: "1.1.24+1.21.1"
+      label: EMI / SEMI version
+      description: On Minecraft 26.x this is SEMI (Seasonal EMI); on 1.21.1 it is EMI.
+      placeholder: "1.1.24+26.3+fabric"
     validations:
       required: true
-
-  - type: input
-    id: neoforge
-    attributes:
-      label: NeoForge version
-      placeholder: "21.1.265"
 
   - type: textarea
     id: mods
