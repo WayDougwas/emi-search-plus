@@ -50,11 +50,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check tag matches mod_version
+      # Tags name the Minecraft version too (v1.7.0+1.20.1), so each Minecraft branch can release the same mod_version.
+      - name: Check tag matches mod_version and mc
         run: |
           VERSION=$(grep '^mod_version=' gradle.properties | cut -d= -f2)
-          if [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match mod_version=${VERSION} in gradle.properties"
+          MC=$(grep '^mc=' gradle.properties | cut -d= -f2)
+          if [ "${GITHUB_REF_NAME}" != "v${VERSION}+${MC}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match v${VERSION}+${MC} (mod_version and mc in gradle.properties)"
             exit 1
           fi
 

@@ -78,7 +78,7 @@ The self-test doesn't join a world. Check the recipe search bar, slot highlighti
 
 ## Publishing a release
 
-Pushing a tag `v<mod_version>` (for example `v1.7.0`) builds every version, creates a GitHub release with the two jars, and uploads them to CurseForge with `./gradlew publishMods`, one file per Minecraft version and loader. Each file is tagged with its Minecraft version, loader, Java 17 and Client, and is linked to EMI (required). The Fabric files are also linked to Fabric API (required) and Mod Menu (optional).
+Pushing a tag `v<mod_version>+<mc>` (for example `v1.7.0+1.20.1`, with both values from `gradle.properties`) builds every version, creates a GitHub release with the two jars, and uploads them to CurseForge with `./gradlew publishMods`, one file per Minecraft version and loader. Each file is tagged with its Minecraft version, loader, Java 17 and Client, and is linked to EMI (required). The Fabric files are also linked to Fabric API (required) and Mod Menu (optional).
 
 One-time setup, in the GitHub repository under **Settings > Secrets and variables > Actions**:
 
