@@ -7,42 +7,41 @@ evaluationDependsOn ':common'
 
 architectury {
     platformSetupLoomIde()
-    neoForge()
+    forge()
 }
 
-repositories {
-    maven {
-        url = 'https://maven.neoforged.net/releases/'
-        content {
-            includeGroupAndSubgroups 'net.neoforged'
-            includeGroupAndSubgroups 'cpw.mods'
-        }
-    }
-}
 
 configurations {
     common
     shadowBundle
     compileClasspath.extendsFrom common
     runtimeClasspath.extendsFrom common
-    developmentNeoForge.extendsFrom common
+    developmentForge.extendsFrom common
 }
 
 dependencies {
     minecraft "com.mojang:minecraft:${rootProject.minecraft_version}"
     mappings loom.officialMojangMappings()
-    neoForge "net.neoforged:neoforge:${rootProject.neoforge_version}"
+    forge "net.minecraftforge:forge:${rootProject.forge_version}"
 
-    modImplementation "dev.emi:emi-neoforge:${rootProject.emi_version}"
+    modImplementation "dev.emi:emi-forge:${rootProject.emi_version}"
 
     // namedElements: common's Mojang-named classes (its default jar is the remapped intermediary one)
     common(project(path: ':common', configuration: 'namedElements')) { transitive = false }
-    shadowBundle(project(path: ':common', configuration: 'transformProductionNeoForge')) { transitive = false }
+    shadowBundle(project(path: ':common', configuration: 'transformProductionForge')) { transitive = false }
 }
 
-// Dev client: ./gradlew :neoforge:runClient -Pmc=<version>. One game folder per Minecraft version.
+// Dev client: ./gradlew :forge:runClient -Pmc=<version>.
+// KNOWN LIMIT (1.20.1): EMI's own Forge jar doesn't start in this dev client. Its AbstractInventoryScreenMixin refmap
+// entry isn't translated SRG -> Mojang names here, so Mixin falls back to EMI's Yarn target and fails a required
+// injection, with or without this mod. Real Forge installs run SRG names and are unaffected: test the release jar there. One game folder per Minecraft version.
 // -Pselftest runs the in-game self-test (common/.../SelfTest.java) and closes the game; see README "Testing".
 loom {
+    forge {
+        // Forge reads mixin configs from the jar manifest (MixinConfigs), not from mods.toml
+        mixinConfig 'emisearchplus.mixins.json'
+    }
+
     // One mod in the dev run: this module plus :common (its classes AND its assets/lang).
     mods {
         main {
@@ -67,11 +66,11 @@ processResources {
     // Plain replace instead of expand: the description contains '$' characters.
     def props = [
             mod_version             : project.version.toString(),
-            neoforge_minecraft_range: rootProject.neoforge_minecraft_range,
-            neoforge_loader_range   : rootProject.neoforge_loader_range,
+            forge_minecraft_range: rootProject.forge_minecraft_range,
+            forge_loader_range   : rootProject.forge_loader_range,
     ]
     inputs.properties props
-    filesMatching('META-INF/neoforge.mods.toml') {
+    filesMatching('META-INF/mods.toml') {
         filter { String line ->
             props.each { k, v -> line = line.replace('${' + k + '}', v) }
             line
@@ -88,7 +87,7 @@ shadowJar {
 
 remapJar {
     inputFile.set shadowJar.archiveFile
-    archiveFileName = "emi-search-plus-${rootProject.mod_version}+${rootProject.minecraft_version}-neoforge.jar"
+    archiveFileName = "emi-search-plus-${rootProject.mod_version}+${rootProject.minecraft_version}-forge.jar"
 }
 
 jar {
@@ -99,10 +98,11 @@ jar {
 // Without CURSEFORGE_TOKEN it is a dry run: nothing is sent, the file and its metadata go to build/publishMods/.
 publishMods {
     file = remapJar.archiveFile
-    displayName = "EMIS+ ${rootProject.mod_version} (NeoForge ${rootProject.minecraft_version})"
+    displayName = "EMIS+ ${rootProject.mod_version} (Forge ${rootProject.minecraft_version})"
     version = project.version.toString()
     changelog = rootProject.file('CHANGELOG.md').getText('UTF-8')
     type = rootProject.mod_version.contains('alpha') ? ALPHA : rootProject.mod_version.contains('beta') ? BETA : STABLE
+    modLoaders.add('forge')
     modLoaders.add('neoforge')
     dryRun = providers.environmentVariable('CURSEFORGE_TOKEN').getOrNull() == null
 
@@ -110,7 +110,7 @@ publishMods {
         accessToken = providers.environmentVariable('CURSEFORGE_TOKEN')
         projectId = providers.environmentVariable('CURSEFORGE_PROJECT_ID').orElse('0')
         minecraftVersions.add(rootProject.minecraft_version)
-        javaVersions.add(JavaVersion.VERSION_21)
+        javaVersions.add(JavaVersion.VERSION_17)
         client = true
         requires('emi')
     }

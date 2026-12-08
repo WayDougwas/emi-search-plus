@@ -2,7 +2,7 @@
 
 <h1 align="center">EMI Search Plus (EMIS+)</h1>
 
-<p align="center">A client-side add-on for <a href="https://github.com/emilyploszaj/emi">EMI</a> that turns its search bar into a real query language and adds a search bar to the recipe screen.<br>Minecraft 1.21.1 · Fabric &amp; NeoForge · EMI 1.1.24+</p>
+<p align="center">A client-side add-on for <a href="https://github.com/emilyploszaj/emi">EMI</a> that turns its search bar into a real query language and adds a search bar to the recipe screen.<br>Minecraft 1.20.1 · Fabric &amp; Forge · EMI 1.1.24+</p>
 
 ---
 
@@ -33,33 +33,33 @@ Press **F1** in game for the full list, with clickable examples.
 | Loader | Needs |
 |---|---|
 | Fabric | Fabric Loader 0.16.14+, Fabric API, [EMI](https://modrinth.com/mod/emi) 1.1.24+ for Fabric. [Mod Menu](https://modrinth.com/mod/modmenu) is optional and adds a "Config" button. |
-| NeoForge | NeoForge 21.1+, [EMI](https://modrinth.com/mod/emi) 1.1.24+ for NeoForge |
+| Forge | Forge 47+ (also NeoForge 47.1 for 1.20.1), [EMI](https://modrinth.com/mod/emi) 1.1.24+ for Forge |
 
-This branch is the Minecraft 1.21.1 version. The Minecraft 26.x version (which needs SEMI) is on the [`26.x`](https://github.com/WayDougwas/emi-search-plus/tree/26.x) branch.
+This branch is the Minecraft 1.20.1 version, a backport of the 1.21.1 version. The Minecraft 26.x version (which needs SEMI) is on the [`26.x`](https://github.com/WayDougwas/emi-search-plus/tree/26.x) branch.
 
 ## Building
 
-Architectury multiloader project, JDK 21:
+Architectury multiloader project, JDK 17:
 
 - `common/` has everything that doesn't depend on the loader: the search, the mixins into EMI and the screens.
-- `fabric/` and `neoforge/` each hold only the entrypoint, the metadata and the build that bundles `common` into that loader's jar.
+- `fabric/` and `forge/` each hold only the entrypoint, the metadata and the build that bundles `common` into that loader's jar.
 
 ```
-./gradlew build                 # jars: fabric/build/libs/ and neoforge/build/libs/
+./gradlew build                 # jars: fabric/build/libs/ and forge/build/libs/
 ./gradlew :fabric:runClient     # dev client with EMI
-./gradlew :neoforge:runClient
+./gradlew :forge:runClient
 ```
 
-Versions (Minecraft, loaders, EMI) are in `versions/1.21.1.properties`; the mod version is in `gradle.properties`.
+Versions (Minecraft, loaders, EMI) are in `versions/1.20.1.properties`; the mod version is in `gradle.properties`.
 
-The mixins that hook vanilla methods (`Screen.init`, `render`, `keyPressed`...) are marked `remap = true`. Fabric runs 1.21.1 with intermediary names, and Loom rewrites those annotations when it remaps the Fabric jar.
+The mixins that hook vanilla methods (`Screen.init`, `render`, `keyPressed`...) are marked `remap = true`. Fabric runs 1.20.1 with intermediary names and Forge with SRG names; Loom rewrites those annotations when it remaps each loader's jar.
 
 ## Testing
 
 ```sh
 ./gradlew build                                # build + unit tests (parser, calculator, text normalization)
 ./gradlew :fabric:runClient -Pselftest         # in-game self-test, dev client; the game closes by itself
-./gradlew :neoforge:runClient -Pselftest
+./gradlew :forge:runClient -Pselftest           # doesn't start on 1.20.1: EMI's Forge jar fails in the dev client (see forge/build.gradle)
 ./gradlew :fabric:prodClient -Pselftest        # the same self-test on the Fabric release jar, in the real game
 ```
 
@@ -72,13 +72,13 @@ On the title screen the in-game self-test (`common/.../SelfTest.java`) checks:
 - the EMI config group
 - the help screen
 
-It then writes `selftest-report.txt` into the run folder (`fabric/run/1.21.1/`, `fabric/run/prod-1.21.1/` or `neoforge/run/1.21.1/`) and closes the game. `prodClient` matters on Fabric: the dev client runs with Mojang names, so only the real, intermediary-named game checks the remapped mixin names in the release jar.
+It then writes `selftest-report.txt` into the run folder (`fabric/run/1.20.1/`, `fabric/run/prod-1.20.1/` or `forge/run/1.20.1/`) and closes the game. `prodClient` matters on Fabric: the dev client runs with Mojang names, so only the real, intermediary-named game checks the remapped mixin names in the release jar.
 
 The self-test doesn't join a world. Check the recipe search bar, slot highlighting and the hover menu by hand.
 
 ## Publishing a release
 
-Pushing a tag `v<mod_version>` (for example `v1.7.0`) builds every version, creates a GitHub release with the two jars, and uploads them to CurseForge with `./gradlew publishMods`, one file per Minecraft version and loader. Each file is tagged with its Minecraft version, loader, Java 21 and Client, and is linked to EMI (required). The Fabric files are also linked to Fabric API (required) and Mod Menu (optional).
+Pushing a tag `v<mod_version>` (for example `v1.7.0`) builds every version, creates a GitHub release with the two jars, and uploads them to CurseForge with `./gradlew publishMods`, one file per Minecraft version and loader. Each file is tagged with its Minecraft version, loader, Java 17 and Client, and is linked to EMI (required). The Fabric files are also linked to Fabric API (required) and Mod Menu (optional).
 
 One-time setup, in the GitHub repository under **Settings > Secrets and variables > Actions**:
 
@@ -91,7 +91,7 @@ Without `CURSEFORGE_PROJECT_ID`, tags still make the GitHub release and the Curs
 
 Before tagging, set `mod_version` in `gradle.properties` and put the release notes in `CHANGELOG.md`. Its first heading must contain the version, or the upload stops. A version with `beta` or `alpha` in it is uploaded as a Beta or Alpha file.
 
-Uploads use [Mod Publish Plugin](https://modmuss50.github.io/mod-publish-plugin/), set up in `fabric/build.gradle` and `neoforge/build.gradle`. To check what would be uploaded without sending anything, run it without `CURSEFORGE_TOKEN`. It then only does a dry run and prints the file, name and dependencies:
+Uploads use [Mod Publish Plugin](https://modmuss50.github.io/mod-publish-plugin/), set up in `fabric/build.gradle` and `forge/build.gradle`. To check what would be uploaded without sending anything, run it without `CURSEFORGE_TOKEN`. It then only does a dry run and prints the file, name and dependencies:
 
 ```
 ./gradlew publishMods

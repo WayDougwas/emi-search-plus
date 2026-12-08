@@ -124,13 +124,13 @@ public final class HoverSearch {
             EditBox b = h.esp$searchBox();
             String v = append && !b.getValue().isBlank() ? b.getValue() + sep + o.query() : o.query();
             b.setValue(v);
-            b.moveCursorToEnd(false);
+            b.moveCursorToEnd();
             return;
         }
         try {
             String cur = EmiApi.getSearchText();
             EmiApi.setSearchText(append && cur != null && !cur.isBlank() ? cur + sep + o.query() : o.query());
-            if (EmiScreenManager.search != null) EmiScreenManager.search.moveCursorToEnd(false);
+            if (EmiScreenManager.search != null) EmiScreenManager.search.moveCursorToEnd();
         } catch (Throwable ignored) {
         }
     }

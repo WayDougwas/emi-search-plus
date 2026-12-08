@@ -7,7 +7,7 @@ import com.xorume.emisearchplus.ui.HistoryStore;
 import com.xorume.emisearchplus.ui.HoverSearch;
 import org.slf4j.Logger;
 
-/** Loader-neutral start-up. The Fabric and NeoForge entrypoints call {@link #init} first. */
+/** Loader-neutral start-up. The Fabric and Forge entrypoints call {@link #init} first. */
 public final class EmiSearchPlus {
     public static final String MODID = "emisearchplus";
     public static final Logger LOG = LogUtils.getLogger();

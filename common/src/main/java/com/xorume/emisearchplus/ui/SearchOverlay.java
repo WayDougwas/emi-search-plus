@@ -202,7 +202,7 @@ public final class SearchOverlay {
                     Minecraft.getInstance().keyboardHandler.setClipboard(r);
                 } else {
                     a.box().setValue(r);
-                    a.box().moveCursorToEnd(false);
+                    a.box().moveCursorToEnd();
                 }
                 return true;
             }

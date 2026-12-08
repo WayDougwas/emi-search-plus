@@ -138,8 +138,10 @@ public class HelpScreen extends Screen {
     public void render(GuiGraphics raw, int mx, int my, float delta) {
         EmiDrawContext ctx = EmiDrawContext.wrap(raw);
         list.setScrollAmount(list.getScrollAmount());
-        super.render(ctx.raw(), mx, my, delta);
+        // 1.20.1: Screen.render draws no background, so draw it first (same order as EMI's ConfigScreen on 1.20.1)
+        renderBackground(ctx.raw());
         list.render(ctx.raw(), mx, my, delta);
+        super.render(ctx.raw(), mx, my, delta);
         ctx.drawCenteredTextWithShadow(Component.translatable("emisearchplus.help.subtitle").withStyle(ChatFormatting.GRAY), width / 2, 28, -1);
         if (list.getHoveredEntry() != null) {
             List<ClientTooltipComponent> tip = list.getHoveredEntry().getTooltip(mx, my);
@@ -153,7 +155,7 @@ public class HelpScreen extends Screen {
         if (parent instanceof RecipeSearchHolder h && h.esp$searchBox() != null) {
             EditBox b = h.esp$searchBox();
             b.setValue(example);
-            b.moveCursorToEnd(false);
+            b.moveCursorToEnd();
             b.setFocused(true);
             return;
         }
@@ -161,7 +163,7 @@ public class HelpScreen extends Screen {
             EmiApi.setSearchText(example);
             if (EmiScreenManager.search != null) {
                 EmiScreenManager.search.setFocused(true);
-                EmiScreenManager.search.moveCursorToEnd(false);
+                EmiScreenManager.search.moveCursorToEnd();
             }
         } catch (Throwable ignored) {
         }

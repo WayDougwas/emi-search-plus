@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * O EMI recebe mouse/teclado direto do MouseHandler/KeyboardHandler, antes dos eventos de tela do NeoForge.
+ * O EMI recebe mouse/teclado direto do MouseHandler/KeyboardHandler, antes dos eventos de tela do Forge.
  * Sem isto, um clique no menu "pesquisar por" ou na lista de sugestões chegava antes ao EMI
  * (que abria a receita do item atrás do menu).
  */

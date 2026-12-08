@@ -32,7 +32,7 @@ subprojects {
     version = "${rootProject.mod_version}+${rootProject.minecraft_version}"
     base.archivesName = "emi-search-plus-${project.name}"
 
-    java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+    java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
     repositories {
         mavenCentral()
@@ -44,7 +44,7 @@ subprojects {
 
     tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
-        options.release = 21
+        options.release = 17
     }
 
     tasks.withType(Jar).configureEach {

@@ -31,4 +31,4 @@ test {
 
 // Mixins: hooks on vanilla methods (Screen.init/render/keyPressed..., SuffixArray.add) are marked remap = true.
 // Fabric runs Minecraft with intermediary names, and Loom rewrites those annotations to intermediary names
-// when it remaps the Fabric jar, so no refmap is needed. NeoForge runs with Mojang names and needs nothing.
+// when it remaps the Fabric jar, so no refmap is needed. On Forge 1.20.1 the game runs with SRG names, and Loom rewrites them to SRG names in the Forge jar the same way.

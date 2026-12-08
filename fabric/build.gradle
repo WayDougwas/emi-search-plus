@@ -128,7 +128,7 @@ publishMods {
         accessToken = providers.environmentVariable('CURSEFORGE_TOKEN')
         projectId = providers.environmentVariable('CURSEFORGE_PROJECT_ID').orElse('0')
         minecraftVersions.add(rootProject.minecraft_version)
-        javaVersions.add(JavaVersion.VERSION_21)
+        javaVersions.add(JavaVersion.VERSION_17)
         client = true
         requires('emi', 'fabric-api')
         optional('modmenu')

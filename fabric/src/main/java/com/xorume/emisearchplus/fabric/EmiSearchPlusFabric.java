@@ -48,7 +48,7 @@ public final class EmiSearchPlusFabric implements ClientModInitializer {
         EmiSearchPlus.init(new FabricPlatform());
         for (KeyMapping k : EmiSearchPlus.keyMappings()) KeyBindingHelper.registerKeyBinding(k);
 
-        // The same hooks as NeoForge's ScreenEvent listeners, registered on every screen as it opens.
+        // The same hooks as Forge's ScreenEvent listeners, registered on every screen as it opens.
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             ScreenKeyboardEvents.allowKeyPress(screen).register((s, key, scan, mods) -> !SearchOverlay.keyPressed(key, scan, mods));
             ScreenMouseEvents.allowMouseClick(screen).register((s, mx, my, button) -> !SearchOverlay.mouseClicked(mx, my, button));

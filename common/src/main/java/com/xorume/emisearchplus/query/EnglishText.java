@@ -8,7 +8,7 @@ import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentContents;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.contents.PlainTextContents;
+import net.minecraft.network.chat.contents.LiteralContents;
 import net.minecraft.network.chat.contents.TranslatableContents;
 
 import java.util.List;
@@ -47,7 +47,7 @@ public final class EnglishText {
         if (cc instanceof TranslatableContents tc) {
             String fb = tc.getFallback() != null ? tc.getFallback() : tc.getKey();
             format(lang.getOrDefault(tc.getKey(), fb), tc.getArgs(), lang, sb, depth);
-        } else if (cc instanceof PlainTextContents p) {
+        } else if (cc instanceof LiteralContents p) {
             sb.append(p.text());
         } else {
             sb.append(MutableComponent.create(cc).getString());

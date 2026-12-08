@@ -15,4 +15,4 @@ rootProject.name = 'emi-search-plus'
 
 include 'common'
 include 'fabric'
-include 'neoforge'
+include 'forge'

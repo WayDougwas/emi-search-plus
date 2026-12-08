@@ -20,7 +20,7 @@ public interface Platform {
     /** Version string of a loaded mod. */
     Optional<String> modVersion(String modId);
 
-    /** "Fabric" or "NeoForge", for log messages. */
+    /** "Fabric" or "Forge", for log messages. */
     String loaderName();
 
     static Platform get() {

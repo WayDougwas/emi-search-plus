@@ -27,9 +27,10 @@ import java.util.function.Function;
 public class CompiledQueryMixin {
     @Shadow @Final @Mutable public Query fullQuery;
 
+    // Instance handlers, not static: Forge 1.20.1 ships Mixin 0.8.5, which rejects a static handler in a constructor.
     @Redirect(method = "<init>", at = @At(value = "INVOKE",
             target = "Ldev/emi/emi/search/QueryType;fromString(Ljava/lang/String;)Ldev/emi/emi/search/QueryType;"))
-    private static QueryType esp$type(String s) {
+    private QueryType esp$type(String s) {
         QueryType t = QueryType.fromString(s);
         Queries.EMI_TYPE.set(t);
         return t;
@@ -37,7 +38,7 @@ public class CompiledQueryMixin {
 
     @Redirect(method = "<init>", at = @At(value = "INVOKE",
             target = "Ldev/emi/emi/search/EmiSearch$CompiledQuery;addQuery(Ljava/lang/String;ZLjava/util/List;Ljava/util/function/Function;Ljava/util/function/Function;)V"))
-    private static void esp$addQuery(String s, boolean negated, List<Query> out, Function<String, Query> normal, Function<String, Query> regex) {
+    private void esp$addQuery(String s, boolean negated, List<Query> out, Function<String, Query> normal, Function<String, Query> regex) {
         Queries.emiAddQuery(s, negated, out, normal, regex, Queries.EMI_TYPE.get() == QueryType.DEFAULT);
     }
 
