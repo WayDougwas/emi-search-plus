@@ -1,0 +1,103 @@
+name: Release
+
+# Manual only: Actions > Release > Run workflow, and pick the branch. Pushing a tag starts nothing.
+# Builds every Minecraft version in versions/ (Fabric + its other loader), then publishes mod_version
+# (gradle.properties) as a GitHub release with all the jars, and uploads the same jars to CurseForge.
+# The tag it creates, on the commit it built:
+#   v<mod_version>+<mc>      when versions/ has one Minecraft version (v1.7.0+1.20.1)
+#   v<mod_version>+<branch>  when it has several (v2.0.1+26.x)
+# CurseForge needs, under Settings > Secrets and variables > Actions: the secret CURSEFORGE_TOKEN and the
+# variable CURSEFORGE_PROJECT_ID. Without the variable, only the GitHub release is made.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "::error::Run the release on a branch (it creates the tag), not on a tag."
+            exit 1
+          fi
+          VERSION=$(grep '^mod_version=' gradle.properties | cut -d= -f2)
+          VERSIONS=$(ls versions/*.properties | xargs -n1 basename | sed 's/\.properties$//' | sort -V | xargs)
+          if [ "$(echo "${VERSIONS}" | wc -w)" = 1 ]; then SUFFIX="${VERSIONS}"; else SUFFIX="${GITHUB_REF_NAME}"; fi
+          TAG="v${VERSION}+${SUFFIX}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null; then
+            echo "::error::${TAG} is already released. Raise mod_version in gradle.properties first."
+            exit 1
+          fi
+          # Also catch versions released under another tag name (older releases used plain v<mod_version> tags):
+          # look for this mod_version's jars in every existing release.
+          ASSETS=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate -q '.[].assets[].name')
+          for mc in ${VERSIONS}; do
+            if echo "${ASSETS}" | grep -qF "emi-search-plus-${VERSION}+${mc}-"; then
+              echo "::error::${VERSION} for Minecraft ${mc} is already released. Raise mod_version in gradle.properties first."
+              exit 1
+            fi
+          done
+          if ! grep -m1 '^#' CHANGELOG.md | grep -qF "${VERSION}"; then
+            echo "::error::The first heading of CHANGELOG.md does not mention ${VERSION}. Update it first."
+            exit 1
+          fi
+          echo "Releasing ${TAG} for Minecraft ${VERSIONS}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "versions=${VERSIONS}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # All versions build before anything is published, so a broken one stops the whole release.
+      - name: Build (Minecraft ${{ steps.tag.outputs.versions }})
+        env:
+          VERSIONS: ${{ steps.tag.outputs.versions }}
+        run: |
+          chmod +x gradlew
+          mkdir -p dist
+          for mc in ${VERSIONS}; do
+            ./gradlew clean build -Pmc="${mc}" --no-daemon
+            # Only the finished jars (emi-search-plus-<version>+<mc>-<loader>.jar), not the "-dev" ones
+            cp */build/libs/emi-search-plus-[0-9]*.jar dist/
+          done
+          ls -l dist
+
+      # This also creates the tag, on the commit that was built.
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          gh release create "${TAG}" dist/*.jar \
+            --target "${GITHUB_SHA}" \
+            --title "EMI Search Plus (EMIS+) ${TAG#v}" \
+            --generate-notes
+
+      # One CurseForge file per Minecraft version and loader (Mod Publish Plugin, see each loader's build.gradle).
+      - name: Upload to CurseForge
+        if: vars.CURSEFORGE_PROJECT_ID != ''
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          VERSIONS: ${{ steps.tag.outputs.versions }}
+        run: |
+          for mc in ${VERSIONS}; do
+            ./gradlew publishMods -Pmc="${mc}" --no-daemon
+          done

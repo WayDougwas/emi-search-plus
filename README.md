@@ -78,7 +78,9 @@ The self-test doesn't join a world. Check the recipe search bar, slot highlighti
 
 ## Publishing a release
 
-Pushing a tag `v<mod_version>` (for example `v1.7.0`) builds every version, creates a GitHub release with the two jars, and uploads them to CurseForge with `./gradlew publishMods`, one file per Minecraft version and loader. Each file is tagged with its Minecraft version, loader, Java 21 and Client, and is linked to EMI (required). The Fabric files are also linked to Fabric API (required) and Mod Menu (optional).
+Releases are started by hand only: **Actions > Release > Run workflow**, on the branch (`.github/workflows/release.yml`; the **Build** workflow only builds every push and pull request and keeps the jars as run artifacts). It creates the tag `v<mod_version>+<mc>` (for example `v1.7.1+1.21.1`, with both values from `gradle.properties`) on the commit it built, and stops if that tag already exists. Pushing a tag yourself starts nothing.
+
+The release builds every version, creates a GitHub release with the two jars, and uploads them to CurseForge with `./gradlew publishMods`, one file per Minecraft version and loader. Each file is tagged with its Minecraft version, loader, Java 21 and Client, and is linked to EMI (required). The Fabric files are also linked to Fabric API (required) and Mod Menu (optional).
 
 One-time setup, in the GitHub repository under **Settings > Secrets and variables > Actions**:
 
@@ -87,9 +89,9 @@ One-time setup, in the GitHub repository under **Settings > Secrets and variable
 | Secret | `CURSEFORGE_TOKEN` | an API token from <https://legacy.curseforge.com/account/api-tokens> |
 | Variable | `CURSEFORGE_PROJECT_ID` | the project id from the "About Project" box on the CurseForge page |
 
-Without `CURSEFORGE_PROJECT_ID`, tags still make the GitHub release and the CurseForge upload is skipped.
+Without `CURSEFORGE_PROJECT_ID`, the GitHub release is still made and the CurseForge upload is skipped.
 
-Before tagging, set `mod_version` in `gradle.properties` and put the release notes in `CHANGELOG.md`. Its first heading must contain the version, or the upload stops. A version with `beta` or `alpha` in it is uploaded as a Beta or Alpha file.
+Before releasing, set `mod_version` in `gradle.properties` and put the release notes in `CHANGELOG.md`. Its first heading must contain the version, or the release stops before publishing anything. A version with `beta` or `alpha` in it is uploaded as a Beta or Alpha file.
 
 Uploads use [Mod Publish Plugin](https://modmuss50.github.io/mod-publish-plugin/), set up in `fabric/build.gradle` and `neoforge/build.gradle`. To check what would be uploaded without sending anything, run it without `CURSEFORGE_TOKEN`. It then only does a dry run and prints the file, name and dependencies:
 
