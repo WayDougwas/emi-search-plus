@@ -1,0 +1,90 @@
+plugins {
+    id 'dev.architectury.loom-no-remap'
+    id 'com.gradleup.shadow'
+}
+evaluationDependsOn ':common'
+
+architectury {
+    platformSetupLoomIde()
+    neoForge()
+}
+
+repositories {
+    maven {
+        url = 'https://maven.neoforged.net/releases/'
+        content {
+            includeGroupAndSubgroups 'net.neoforged'
+            includeGroupAndSubgroups 'cpw.mods'
+        }
+    }
+}
+
+configurations {
+    common
+    shadowBundle
+    compileClasspath.extendsFrom common
+    runtimeClasspath.extendsFrom common
+    developmentNeoForge.extendsFrom common
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${rootProject.minecraft_version}"
+    neoForge "net.neoforged:neoforge:${rootProject.neoforge_version}"
+
+    implementation "curse.maven:semi-1706958:${rootProject.semi_neoforge_file}"
+
+    common(project(path: ':common')) { transitive = false }
+    shadowBundle(project(path: ':common', configuration: 'transformProductionNeoForge')) { transitive = false }
+}
+
+// Dev client: ./gradlew :neoforge:runClient -Pmc=<version>. One game folder per Minecraft version.
+// -Pselftest runs the in-game self-test (common/.../SelfTest.java) and closes the game; see scripts/test-all.sh.
+loom {
+    // One mod in the dev run: this module plus :common (its classes AND its assets/lang).
+    mods {
+        main {
+            sourceSet sourceSets.main
+            sourceSet project(':common').sourceSets.main
+        }
+    }
+
+    runs {
+        client {
+            runDir "run/${rootProject.minecraft_version}"
+            if (project.hasProperty('selftest')) {
+                property 'emisearchplus.selftest', 'true'
+                // Our injectors use require = 0; this makes a missed injection fail loudly during the self-test.
+                property 'mixin.debug.countInjections', 'true'
+            }
+        }
+    }
+}
+
+processResources {
+    // Plain replace instead of expand: the description contains '$' characters.
+    def props = [
+            mod_version             : project.version.toString(),
+            neoforge_minecraft_range: rootProject.neoforge_minecraft_range,
+            neoforge_loader_range   : rootProject.neoforge_loader_range,
+    ]
+    inputs.properties props
+    filesMatching('META-INF/neoforge.mods.toml') {
+        filter { String line ->
+            props.each { k, v -> line = line.replace('${' + k + '}', v) }
+            line
+        }
+    }
+}
+
+shadowJar {
+    exclude 'fabric.mod.json'
+    exclude 'architectury.common.json'
+    configurations = [project.configurations.shadowBundle]
+    archiveFileName = "emi-search-plus-${rootProject.mod_version}+${rootProject.minecraft_version}-neoforge.jar"
+}
+
+jar {
+    archiveClassifier = 'dev'
+}
+
+tasks.named('assemble') { dependsOn shadowJar }

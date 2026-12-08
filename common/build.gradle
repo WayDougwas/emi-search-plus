@@ -1,0 +1,33 @@
+apply plugin: 'dev.architectury.loom-no-remap'
+
+architectury {
+    common(rootProject.enabled_platforms.split(','))
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${rootProject.minecraft_version}"
+    // Mixin and the @Environment annotations; no Fabric API classes are used here.
+    implementation "net.fabricmc:fabric-loader:${rootProject.fabric_loader_version}"
+
+    // SEMI's full jar, not only its API: the add-on hooks into EMI internals (search, recipe and config screens).
+    // The Fabric jar is used for compiling: common code only touches loader-neutral EMI classes.
+    compileOnly "curse.maven:semi-1706958:${rootProject.semi_fabric_file}"
+
+    testImplementation "curse.maven:semi-1706958:${rootProject.semi_fabric_file}"
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Unit tests for the parts that need no running game (parser, calculator, text normalization).
+// They run against each Minecraft version's classpath: ./gradlew :common:test -Pmc=26.2
+test {
+    useJUnitPlatform()
+    testLogging {
+        events 'failed'
+        exceptionFormat 'full'
+    }
+}
+
+// Version-specific sources (the few vanilla calls that differ between 26.1 and 26.2+)
+sourceSets.main.java.srcDir "src/${rootProject.compat_src}/java"

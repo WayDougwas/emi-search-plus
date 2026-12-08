@@ -1,0 +1,86 @@
+plugins {
+    id 'dev.architectury.loom-no-remap'
+    id 'com.gradleup.shadow'
+}
+evaluationDependsOn ':common'
+
+architectury {
+    platformSetupLoomIde()
+    fabric()
+}
+
+repositories {
+    maven {
+        name = 'TerraformersMC (Mod Menu)'
+        url = 'https://maven.terraformersmc.com/releases/'
+        content { includeGroup 'com.terraformersmc' }
+    }
+}
+
+configurations {
+    common
+    shadowBundle
+    compileClasspath.extendsFrom common
+    runtimeClasspath.extendsFrom common
+    developmentFabric.extendsFrom common
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${rootProject.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${rootProject.fabric_loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${rootProject.fabric_api_version}"
+
+    implementation "curse.maven:semi-1706958:${rootProject.semi_fabric_file}"
+    // Optional: the "Config" button in Mod Menu
+    compileOnly("com.terraformersmc:modmenu:${rootProject.modmenu_version}") { transitive = false }
+
+    common(project(path: ':common')) { transitive = false }
+    shadowBundle(project(path: ':common', configuration: 'transformProductionFabric')) { transitive = false }
+}
+
+// Dev client: ./gradlew :fabric:runClient -Pmc=<version>. One game folder per Minecraft version.
+// -Pselftest runs the in-game self-test (common/.../SelfTest.java) and closes the game; see scripts/test-all.sh.
+loom {
+    // One mod in the dev run: this module plus :common (its classes AND its assets/lang).
+    mods {
+        main {
+            sourceSet sourceSets.main
+            sourceSet project(':common').sourceSets.main
+        }
+    }
+
+    runs {
+        client {
+            runDir "run/${rootProject.minecraft_version}"
+            if (project.hasProperty('selftest')) {
+                property 'emisearchplus.selftest', 'true'
+                // Our injectors use require = 0; this makes a missed injection fail loudly during the self-test.
+                property 'mixin.debug.countInjections', 'true'
+            }
+        }
+    }
+}
+
+processResources {
+    def props = [
+            version              : project.version,
+            fabric_minecraft_range: rootProject.fabric_minecraft_range,
+            fabric_loader_version: rootProject.fabric_loader_version,
+    ]
+    inputs.properties props
+    filesMatching('fabric.mod.json') {
+        expand props
+    }
+}
+
+shadowJar {
+    exclude 'architectury.common.json'
+    configurations = [project.configurations.shadowBundle]
+    archiveFileName = "emi-search-plus-${rootProject.mod_version}+${rootProject.minecraft_version}-fabric.jar"
+}
+
+jar {
+    archiveClassifier = 'dev'
+}
+
+tasks.named('assemble') { dependsOn shadowJar }

@@ -21,3 +21,6 @@ curseforge/
 bin/
 .DS_Store
 Thumbs.db
+
+# Jars collected by scripts/test-all.sh
+dist/
