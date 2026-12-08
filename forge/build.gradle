@@ -10,7 +10,6 @@ architectury {
     forge()
 }
 
-
 configurations {
     common
     shadowBundle
@@ -31,10 +30,10 @@ dependencies {
     shadowBundle(project(path: ':common', configuration: 'transformProductionForge')) { transitive = false }
 }
 
-// Dev client: ./gradlew :forge:runClient -Pmc=<version>.
+// Dev client: ./gradlew :forge:runClient -Pmc=<version>. One game folder per Minecraft version.
 // KNOWN LIMIT (1.20.1): EMI's own Forge jar doesn't start in this dev client. Its AbstractInventoryScreenMixin refmap
 // entry isn't translated SRG -> Mojang names here, so Mixin falls back to EMI's Yarn target and fails a required
-// injection, with or without this mod. Real Forge installs run SRG names and are unaffected: test the release jar there. One game folder per Minecraft version.
+// injection, with or without this mod. Real Forge installs run SRG names and are unaffected: test the release jar there.
 // -Pselftest runs the in-game self-test (common/.../SelfTest.java) and closes the game; see README "Testing".
 loom {
     forge {
@@ -65,7 +64,7 @@ loom {
 processResources {
     // Plain replace instead of expand: the description contains '$' characters.
     def props = [
-            mod_version             : project.version.toString(),
+            mod_version          : project.version.toString(),
             forge_minecraft_range: rootProject.forge_minecraft_range,
             forge_loader_range   : rootProject.forge_loader_range,
     ]
