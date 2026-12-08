@@ -10,4 +10,4 @@ For Minecraft 26.1.2 · 26.2 · 26.3 · Fabric and NeoForge · client-side only
 - Now needs **[SEMI (Seasonal EMI)](https://www.curseforge.com/minecraft/mc-mods/semi-seasonal-emi) 1.1.24+**, the continuation of EMI for Minecraft 26.x. Original EMI has no 26.x builds.
 
 ## Older versions
-- The Minecraft 1.21.1 NeoForge version stays at 1.6.1.
+- Minecraft 1.21.1 is covered by EMI Search Plus 1.7.0 (Fabric and NeoForge).
