@@ -56,31 +56,25 @@ common/src/mc26_1, mc26_2   the few vanilla calls that differ between 26.1 and 2
 ./gradlew build -Pmc=26.3      # or 26.2, 26.1.2 (default: mc= in gradle.properties)
 ./gradlew :fabric:runClient -Pmc=26.3
 ./gradlew :neoforge:runClient -Pmc=26.3
-bash scripts/test-all.sh       # test every version, see below
 ```
 
-## Testing every version
+## Testing
 
 ```sh
-bash scripts/test-all.sh              # all versions: build + unit tests + in-game self-test on Fabric and NeoForge
-bash scripts/test-all.sh --no-game    # only build + unit tests (fast, no game window)
-bash scripts/test-all.sh 26.3         # one version
-bash scripts/test-all.sh --loader neoforge 26.2
-```
-
-(On Windows, run it from Git Bash.) It ends with a table like:
-
-```
-Version    Step                   Result
-26.1.2     build + unit tests     PASS  12 unit tests
-26.1.2     game: fabric           PASS  19 checks
-26.1.2     game: neoforge         PASS  19 checks
-...
+./gradlew build -Pmc=26.3                         # build + unit tests for one version
+./gradlew :fabric:runClient -Pmc=26.3 -Pselftest  # in-game self-test on one loader; the game closes by itself
+./gradlew :neoforge:runClient -Pmc=26.3 -Pselftest
 ```
 
 - **Unit tests** (`common/src/test`): the Extended+ parser, the calculator and text normalization, compiled and run against each version.
-- **In-game self-test** (`SelfTest.java`): the script starts a dev client with `-Pselftest`. On the title screen it checks that every mixin applied (with `mixin.debug.countInjections`, so a missed injection fails instead of being silently skipped), that Extended+ replaces EMI's query, the highlight type (Tuple on 26.1 / Pair on 26.2+), the default keys (F1, Y: key codes changed from GLFW to SDL in 26.3), key mappings, translations, the EMI config group and the help screen. It writes `<loader>/run/<version>/selftest-report.txt` and closes the game, about a minute per run (the first run of a version also downloads the game assets).
-- One version and loader by hand: `./gradlew :fabric:runClient -Pmc=26.2 -Pselftest`.
+- **In-game self-test** (`SelfTest.java`): `-Pselftest` starts a dev client that runs the checks on the title screen:
+  - that every mixin applied, with `mixin.debug.countInjections` on, so a missed injection fails instead of being silently skipped
+  - that Extended+ replaces EMI's query
+  - the highlight type (Tuple on 26.1 / Pair on 26.2+)
+  - the default keys F1 and Y (key codes changed from GLFW to SDL in 26.3)
+  - key mappings, translations, the EMI config group and the help screen
+
+  It writes `<loader>/run/<version>/selftest-report.txt` (a `RESULT PASS` or `RESULT FAIL` line at the end) and closes the game, about a minute per run. The first run of a version also downloads the game assets.
 
 The self-test does not join a world, so recipe-screen search, item highlighting and the hover menu still need a quick look in game.
 
@@ -92,7 +86,7 @@ GitHub Actions builds every version on every push. Pushing a tag `v<mod_version>
 
 ## Publishing a release
 
-Pushing a tag `v<mod_version>` (for example `v2.0.0`) builds every version, creates a GitHub release with the six jars, and uploads them to CurseForge, one file per Minecraft version and loader. Each file is tagged with its Minecraft version, loader, Java 25 and Client, and is linked to SEMI (required). The Fabric files are also linked to Fabric API (required) and Mod Menu (optional).
+Pushing a tag `v<mod_version>` (for example `v2.0.0`) builds every version, creates a GitHub release with the six jars, and uploads them to CurseForge with `./gradlew publishMods`, one file per Minecraft version and loader. Each file is tagged with its Minecraft version, loader, Java 25 and Client, and is linked to SEMI (required). The Fabric files are also linked to Fabric API (required) and Mod Menu (optional).
 
 One-time setup, in the GitHub repository under **Settings > Secrets and variables > Actions**:
 
@@ -105,10 +99,10 @@ Without `CURSEFORGE_PROJECT_ID`, tags still make the GitHub release and the Curs
 
 Before tagging, set `mod_version` in `gradle.properties` and put the release notes in `CHANGELOG.md`. Its first heading must contain the version, or the upload stops. A version with `beta` or `alpha` in it is uploaded as a Beta or Alpha file.
 
-To check what would be uploaded without sending anything:
+Uploads use [Mod Publish Plugin](https://modmuss50.github.io/mod-publish-plugin/), set up in `fabric/build.gradle` and `neoforge/build.gradle`. To check what would be uploaded without sending anything, run it without `CURSEFORGE_TOKEN`. It then only does a dry run and prints the file, name and dependencies:
 
 ```
-python scripts/publish_curseforge.py dist --dry-run
+./gradlew publishMods -Pmc=26.3
 ```
 
 ## License

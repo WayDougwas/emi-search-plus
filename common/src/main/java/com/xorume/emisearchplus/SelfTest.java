@@ -29,7 +29,7 @@ import java.util.List;
 
 /**
  * In-game self-test, for checking a build on each Minecraft version and loader without clicking through it.
- * Enabled with -Demisearchplus.selftest=true (the Gradle runs add it with -Pselftest, see scripts/test-all.sh).
+ * Enabled with -Demisearchplus.selftest=true (the Gradle runs add it with -Pselftest).
  * Once the title screen is up it checks that every mixin applied and that the version-sensitive parts work,
  * writes selftest-report.txt into the game folder and closes the game.
  * <p>

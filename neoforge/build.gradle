@@ -1,6 +1,7 @@
 plugins {
     id 'dev.architectury.loom-no-remap'
     id 'com.gradleup.shadow'
+    id 'me.modmuss50.mod-publish-plugin'
 }
 evaluationDependsOn ':common'
 
@@ -38,7 +39,7 @@ dependencies {
 }
 
 // Dev client: ./gradlew :neoforge:runClient -Pmc=<version>. One game folder per Minecraft version.
-// -Pselftest runs the in-game self-test (common/.../SelfTest.java) and closes the game; see scripts/test-all.sh.
+// -Pselftest runs the in-game self-test (common/.../SelfTest.java) and closes the game; see README "Testing".
 loom {
     // One mod in the dev run: this module plus :common (its classes AND its assets/lang).
     mods {
@@ -88,3 +89,24 @@ jar {
 }
 
 tasks.named('assemble') { dependsOn shadowJar }
+
+// CurseForge upload with Mod Publish Plugin: ./gradlew publishMods -Pmc=<version> (see README "Publishing a release").
+// Without CURSEFORGE_TOKEN it is a dry run: nothing is sent, the file and its metadata go to build/publishMods/.
+publishMods {
+    file = shadowJar.archiveFile
+    displayName = "EMIS+ ${rootProject.mod_version} (NeoForge ${rootProject.minecraft_version})"
+    version = project.version.toString()
+    changelog = rootProject.file('CHANGELOG.md').getText('UTF-8')
+    type = rootProject.mod_version.contains('alpha') ? ALPHA : rootProject.mod_version.contains('beta') ? BETA : STABLE
+    modLoaders.add('neoforge')
+    dryRun = providers.environmentVariable('CURSEFORGE_TOKEN').getOrNull() == null
+
+    curseforge {
+        accessToken = providers.environmentVariable('CURSEFORGE_TOKEN')
+        projectId = providers.environmentVariable('CURSEFORGE_PROJECT_ID').orElse('0')
+        minecraftVersions.add(rootProject.minecraft_version)
+        javaVersions.add(JavaVersion.VERSION_25)
+        client = true
+        requires('semi-seasonal-emi')
+    }
+}
