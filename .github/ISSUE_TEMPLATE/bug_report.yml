@@ -80,7 +80,7 @@ body:
     attributes:
       label: Loader version
       description: Fabric Loader + Fabric API versions, or the NeoForge / Forge version.
-      placeholder: "Fabric Loader 0.19.5, Fabric API 0.169.0+26.3  /  NeoForge 26.3.0.119"
+      placeholder: "Fabric Loader 0.19.5, Fabric API 0.169.0+26.3  /  NeoForge 26.3.0.119  /  Forge 47.4.28"
 
   - type: input
     id: version
