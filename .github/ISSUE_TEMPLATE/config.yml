@@ -1,6 +1,6 @@
 blank_issues_enabled: false
 contact_links:
-  - name: EMI (the base mod, Minecraft 1.21.1)
+  - name: EMI (the base mod, Minecraft 1.20.1 and 1.21.1)
     url: https://github.com/emilyploszaj/emi/issues
     about: Problems that also happen without EMI Search Plus installed belong to EMI.
   - name: SEMI (Seasonal EMI, the base mod on Minecraft 26.x)
