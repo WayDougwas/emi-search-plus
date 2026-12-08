@@ -1,0 +1,34 @@
+apply plugin: 'dev.architectury.loom'
+
+architectury {
+    common(rootProject.enabled_platforms.split(','))
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${rootProject.minecraft_version}"
+    mappings loom.officialMojangMappings()
+    // Mixin and the @Environment annotations; no Fabric API classes are used here.
+    modImplementation "net.fabricmc:fabric-loader:${rootProject.fabric_loader_version}"
+
+    // EMI's full loader-neutral jar, not only its API: the add-on hooks into EMI internals (search, recipe and config screens).
+    // Not emi-fabric: Loom caches remapped mod jars across projects, and remapping emi-fabric here, without Fabric API,
+    // leaves its Fabric API overrides unmapped and crashes the Fabric dev client.
+    modImplementation "dev.emi:emi-xplat-intermediary:${rootProject.emi_version}"
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Unit tests for the parts that need no running game (parser, calculator, text normalization).
+// They run against each Minecraft version's classpath: ./gradlew :common:test
+test {
+    useJUnitPlatform()
+    testLogging {
+        events 'failed'
+        exceptionFormat 'full'
+    }
+}
+
+// Mixins: hooks on vanilla methods (Screen.init/render/keyPressed..., SuffixArray.add) are marked remap = true.
+// Fabric runs Minecraft with intermediary names, and Loom rewrites those annotations to intermediary names
+// when it remaps the Fabric jar, so no refmap is needed. NeoForge runs with Mojang names and needs nothing.

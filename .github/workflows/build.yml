@@ -13,6 +13,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ['1.21.1']
     steps:
       - uses: actions/checkout@v4
 
@@ -23,15 +27,18 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build
+      - name: Build (Minecraft ${{ matrix.mc }}, Fabric + NeoForge)
         run: |
           chmod +x gradlew
-          ./gradlew build --no-daemon
+          ./gradlew build -Pmc=${{ matrix.mc }} --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
-          name: emi-search-plus
-          path: build/libs/*.jar
+          name: emi-search-plus-${{ matrix.mc }}
+          # Only the finished jars, not the "-dev" ones
+          path: |
+            fabric/build/libs/emi-search-plus-*-fabric.jar
+            neoforge/build/libs/emi-search-plus-*-neoforge.jar
           if-no-files-found: error
 
   release:
@@ -53,8 +60,9 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: emi-search-plus
+          pattern: emi-search-plus-*
           path: dist
+          merge-multiple: true
 
       - name: Create release
         env:
@@ -63,3 +71,27 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" dist/*.jar \
             --title "EMI Search Plus (EMIS+) ${GITHUB_REF_NAME#v}" \
             --generate-notes
+
+  # Uploads the same jars to CurseForge, one file per Minecraft version and loader.
+  # Set up once in the GitHub repo (Settings > Secrets and variables > Actions):
+  #   secret   CURSEFORGE_TOKEN       API token from https://legacy.curseforge.com/account/api-tokens
+  #   variable CURSEFORGE_PROJECT_ID  the project id shown on the CurseForge project page
+  # Without the variable this job is skipped, so tags still make GitHub releases.
+  curseforge:
+    if: startsWith(github.ref, 'refs/tags/v') && vars.CURSEFORGE_PROJECT_ID != ''
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: emi-search-plus-*
+          path: dist
+          merge-multiple: true
+
+      - name: Upload to CurseForge
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+        run: python3 scripts/publish_curseforge.py dist

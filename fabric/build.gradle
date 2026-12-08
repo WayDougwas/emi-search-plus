@@ -1,0 +1,113 @@
+plugins {
+    id 'dev.architectury.loom'
+    id 'com.gradleup.shadow'
+}
+evaluationDependsOn ':common'
+
+architectury {
+    platformSetupLoomIde()
+    fabric()
+}
+
+repositories {
+    maven {
+        name = 'TerraformersMC (Mod Menu)'
+        url = 'https://maven.terraformersmc.com/releases/'
+        content { includeGroup 'com.terraformersmc' }
+    }
+}
+
+configurations {
+    common
+    shadowBundle
+    compileClasspath.extendsFrom common
+    runtimeClasspath.extendsFrom common
+    developmentFabric.extendsFrom common
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${rootProject.minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${rootProject.fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${rootProject.fabric_api_version}"
+
+    modImplementation "dev.emi:emi-fabric:${rootProject.emi_version}"
+    // Optional: the "Config" button in Mod Menu
+    modCompileOnly("com.terraformersmc:modmenu:${rootProject.modmenu_version}") { transitive = false }
+
+    // namedElements: common's Mojang-named classes (its default jar is the remapped intermediary one)
+    common(project(path: ':common', configuration: 'namedElements')) { transitive = false }
+    shadowBundle(project(path: ':common', configuration: 'transformProductionFabric')) { transitive = false }
+}
+
+// Dev client: ./gradlew :fabric:runClient -Pmc=<version>. One game folder per Minecraft version.
+// -Pselftest runs the in-game self-test (common/.../SelfTest.java) and closes the game; see scripts/test-all.sh.
+loom {
+    // One mod in the dev run: this module plus :common (its classes AND its assets/lang).
+    mods {
+        main {
+            sourceSet sourceSets.main
+            sourceSet project(':common').sourceSets.main
+        }
+    }
+
+    runs {
+        client {
+            runDir "run/${rootProject.minecraft_version}"
+            if (project.hasProperty('selftest')) {
+                property 'emisearchplus.selftest', 'true'
+                // Our injectors use require = 0; this makes a missed injection fail loudly during the self-test.
+                property 'mixin.debug.countInjections', 'true'
+            }
+        }
+    }
+}
+
+processResources {
+    def props = [
+            version              : project.version,
+            fabric_minecraft_range: rootProject.fabric_minecraft_range,
+            fabric_loader_version: rootProject.fabric_loader_version,
+    ]
+    inputs.properties props
+    filesMatching('fabric.mod.json') {
+        expand props
+    }
+}
+
+// shadowJar bundles :common (Mojang names); remapJar turns it into the intermediary-named release jar.
+shadowJar {
+    exclude 'architectury.common.json'
+    configurations = [project.configurations.shadowBundle]
+    archiveClassifier = 'dev-shadow'
+}
+
+remapJar {
+    inputFile.set shadowJar.archiveFile
+    archiveFileName = "emi-search-plus-${rootProject.mod_version}+${rootProject.minecraft_version}-fabric.jar"
+}
+
+jar {
+    archiveClassifier = 'dev'
+}
+
+// The dev client runs Minecraft with Mojang names, so it can't check the intermediary names in the release jar.
+// prodClient runs the real game the way a launcher does: obfuscated Minecraft, Fabric Loader, and real mod jars
+// (the release jar from remapJar, Fabric API and EMI as published). ./gradlew :fabric:prodClient [-Pselftest]
+configurations {
+    prodMods { transitive = false }
+}
+
+dependencies {
+    prodMods "net.fabricmc.fabric-api:fabric-api:${rootProject.fabric_api_version}"
+    prodMods "dev.emi:emi-fabric:${rootProject.emi_version}"
+}
+
+tasks.register('prodClient', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+    mods.from(remapJar.archiveFile)
+    mods.from(configurations.prodMods)
+    runDir = file("run/prod-${rootProject.minecraft_version}")
+    if (project.hasProperty('selftest')) {
+        jvmArgs.addAll('-Demisearchplus.selftest=true', '-Dmixin.debug.countInjections=true')
+    }
+}

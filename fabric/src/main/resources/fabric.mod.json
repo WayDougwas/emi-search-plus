@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "emisearchplus",
+  "version": "${version}",
+  "name": "EMI Search Plus (EMIS+)",
+  "description": "Client-side EMI add-on that makes searching much more powerful: Extended+ search syntax, a search bar inside the recipe screen, new prefixes, accent-insensitive and typo-tolerant search, autocomplete, history, a calculator and an in-game help screen (F1). Configurable from EMI's own config screen.",
+  "authors": ["WayDougwas"],
+  "contributors": ["Search syntax inspired by the Extended+ search mode of GT New Horizons' NotEnoughItems", "Built on top of EMI by Emi"],
+  "contact": {
+    "homepage": "https://github.com/WayDougwas/emi-search-plus",
+    "sources": "https://github.com/WayDougwas/emi-search-plus",
+    "issues": "https://github.com/WayDougwas/emi-search-plus/issues"
+  },
+  "license": "MIT",
+  "icon": "emisearchplus_logo.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.xorume.emisearchplus.fabric.EmiSearchPlusFabric"],
+    "modmenu": ["com.xorume.emisearchplus.fabric.ModMenuIntegration"]
+  },
+  "mixins": ["emisearchplus.mixins.json"],
+  "depends": {
+    "fabricloader": ">=${fabric_loader_version}",
+    "fabric-api": "*",
+    "minecraft": "${fabric_minecraft_range}",
+    "java": ">=21",
+    "emi": ">=1.1.24"
+  }
+}

@@ -2,7 +2,7 @@
 
 <h1 align="center">EMI Search Plus (EMIS+)</h1>
 
-<p align="center">A client-side add-on for <a href="https://github.com/emilyploszaj/emi">EMI</a> that turns its search bar into a real query language and adds a search bar to the recipe screen.<br>Minecraft 1.21.1 · NeoForge · EMI 1.1.24+</p>
+<p align="center">A client-side add-on for <a href="https://github.com/emilyploszaj/emi">EMI</a> that turns its search bar into a real query language and adds a search bar to the recipe screen.<br>Minecraft 1.21.1 · Fabric &amp; NeoForge · EMI 1.1.24+</p>
 
 ---
 
@@ -28,18 +28,67 @@ $"attack damage">=10    a number in the tooltip
 
 Press **F1** in game for the full list, with clickable examples.
 
+## Requirements
+
+| Loader | Needs |
+|---|---|
+| Fabric | Fabric Loader 0.16.14+, Fabric API, [EMI](https://modrinth.com/mod/emi) 1.1.24+ for Fabric. [Mod Menu](https://modrinth.com/mod/modmenu) is optional and adds a "Config" button. |
+| NeoForge | NeoForge 21.1+, [EMI](https://modrinth.com/mod/emi) 1.1.24+ for NeoForge |
+
+This branch is the Minecraft 1.21.1 version. The Minecraft 26.x version (which needs SEMI) is built from the `multiloader-26x` branch.
+
 ## Building
 
-Standard NeoForge [ModDevGradle](https://github.com/neoforged/ModDevGradle) project. Requires JDK 21.
+Architectury multiloader project, JDK 21:
 
-```sh
-./gradlew build        # jar in build/libs/
-./gradlew runClient    # dev client with EMI
+- `common/` has everything that doesn't depend on the loader: the search, the mixins into EMI and the screens.
+- `fabric/` and `neoforge/` each hold only the entrypoint, the metadata and the build that bundles `common` into that loader's jar.
+
+```
+./gradlew build                 # jars: fabric/build/libs/ and neoforge/build/libs/
+./gradlew :fabric:runClient     # dev client with EMI
+./gradlew :neoforge:runClient
 ```
 
-Versions (NeoForge, EMI and the mod) are set in `gradle.properties`.
+Versions (Minecraft, loaders, EMI) are in `versions/1.21.1.properties`; the mod version is in `gradle.properties`.
 
-GitHub Actions builds every push. Pushing a tag `v<mod_version>` (for example `v1.6.1`) publishes a release with the jar attached.
+The mixins that hook vanilla methods (`Screen.init`, `render`, `keyPressed`...) are marked `remap = true`. Fabric runs 1.21.1 with intermediary names, and Loom rewrites those annotations when it remaps the Fabric jar.
+
+## Testing
+
+`bash scripts/test-all.sh` (Git Bash on Windows) builds, runs the unit tests (parser, calculator, text normalization), then starts a dev client on each loader. On the title screen the in-game self-test (`common/.../SelfTest.java`) checks:
+- that every mixin applied, with Mixin's injection counting turned on, so a hook that misses its target fails instead of being skipped
+- the Extended+ query
+- the highlight styles
+- the default keys
+- translations
+- the EMI config group
+- the help screen
+
+It then writes `<loader>/run/1.21.1/selftest-report.txt` and closes the game. On Fabric it also runs the self-test a second time, with `./gradlew :fabric:prodClient`, on the release jar inside the real intermediary-named game, so the remapped mixin names are checked too. Options: `--no-game` (build and unit tests only) and `--loader fabric` (one loader). The jars are copied to `dist/`.
+
+The self-test doesn't join a world. Check the recipe search bar, slot highlighting and the hover menu by hand.
+
+## Publishing a release
+
+Pushing a tag `v<mod_version>` (for example `v1.7.0`) builds every version, creates a GitHub release with the two jars, and uploads them to CurseForge, one file per Minecraft version and loader. Each file is tagged with its Minecraft version, loader, Java 21 and Client, and is linked to EMI (required). The Fabric files are also linked to Fabric API (required) and Mod Menu (optional).
+
+One-time setup, in the GitHub repository under **Settings > Secrets and variables > Actions**:
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `CURSEFORGE_TOKEN` | an API token from <https://legacy.curseforge.com/account/api-tokens> |
+| Variable | `CURSEFORGE_PROJECT_ID` | the project id from the "About Project" box on the CurseForge page |
+
+Without `CURSEFORGE_PROJECT_ID`, tags still make the GitHub release and the CurseForge upload is skipped.
+
+Before tagging, set `mod_version` in `gradle.properties` and put the release notes in `CHANGELOG.md`. Its first heading must contain the version, or the upload stops. A version with `beta` or `alpha` in it is uploaded as a Beta or Alpha file.
+
+To check what would be uploaded without sending anything:
+
+```
+python scripts/publish_curseforge.py dist --dry-run
+```
 
 ## License
 
