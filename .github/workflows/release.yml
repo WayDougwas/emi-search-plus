@@ -2,14 +2,11 @@ name: Release
 
 # Publishes mod_version for this branch's Minecraft version (mod_version and mc in gradle.properties):
 # a GitHub release tagged v<mod_version>+<mc> with both jars, and the CurseForge upload.
-# Start it either way:
-#   - Actions > Release > Run workflow, on this branch (creates the tag), or
-#   - push the tag yourself: git tag v1.7.0+1.20.1 && git push origin v1.7.0+1.20.1
+# Manual only: Actions > Release > Run workflow, on this branch. It creates the tag on the commit it built.
+# Pushing a tag does NOT start a release.
 # CurseForge needs, under Settings > Secrets and variables > Actions: the secret CURSEFORGE_TOKEN and the
 # variable CURSEFORGE_PROJECT_ID. Without the variable, only the GitHub release is made.
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -30,11 +27,11 @@ jobs:
           VERSION=$(grep '^mod_version=' gradle.properties | cut -d= -f2)
           MC=$(grep '^mc=' gradle.properties | cut -d= -f2)
           TAG="v${VERSION}+${MC}"
-          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "${TAG}" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match ${TAG} (mod_version and mc in gradle.properties)"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "::error::Run the release on a branch (it creates the tag), not on a tag."
             exit 1
           fi
-          if [ "${GITHUB_REF_TYPE}" != "tag" ] && git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null; then
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null; then
             echo "::error::${TAG} is already released. Raise mod_version in gradle.properties first."
             exit 1
           fi
@@ -60,7 +57,7 @@ jobs:
           chmod +x gradlew
           ./gradlew build --no-daemon
 
-      # From "Run workflow" this also creates the tag, on the commit that was built.
+      # This also creates the tag, on the commit that was built.
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

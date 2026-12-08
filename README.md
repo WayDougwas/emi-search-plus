@@ -78,10 +78,7 @@ The self-test doesn't join a world. Check the recipe search bar, slot highlighti
 
 ## Publishing a release
 
-Releases come from the **Release** workflow (`.github/workflows/release.yml`); the **Build** workflow only builds every push and pull request and keeps the jars as run artifacts. Start a release in either of two ways:
-
-- **Actions > Release > Run workflow** on the branch, which creates the tag `v<mod_version>+<mc>` (for example `v1.7.0+1.20.1`, with both values from `gradle.properties`), or
-- push that tag yourself: `git tag v1.7.0+1.20.1 && git push origin v1.7.0+1.20.1`.
+Releases come from the **Release** workflow (`.github/workflows/release.yml`); the **Build** workflow only builds every push and pull request and keeps the jars as run artifacts. Releases are started by hand only: **Actions > Release > Run workflow**, on the branch. It creates the tag `v<mod_version>+<mc>` (for example `v1.7.0+1.20.1`, with both values from `gradle.properties`) on the commit it built, and stops if that tag already exists. Pushing a tag yourself starts nothing.
 
 It builds once, creates a GitHub release with the two jars, and uploads the same jars to CurseForge with `./gradlew publishMods`, one file per loader. Each file is tagged with its Minecraft version, loader, Java 17 and Client, and is linked to EMI (required). The Fabric file is also linked to Fabric API (required) and Mod Menu (optional).
 
