@@ -38,7 +38,7 @@ Press **F1** in game for the full list, with clickable examples.
 
 All need [SEMI (Seasonal EMI)](https://www.curseforge.com/minecraft/mc-mods/semi-seasonal-emi) 1.1.24+, the continuation of EMI for Minecraft 26.x ([source](https://github.com/Pandaismyname1/SEMI)). It keeps EMI's `emi` mod id, so this add-on hooks into it exactly as it did into EMI. On Fabric, [Mod Menu](https://modrinth.com/mod/modmenu) is optional and adds a "Config" button.
 
-The 1.21.1 NeoForge version is release `v1.6.1` (git tag `v1.6.1`).
+The Minecraft 1.21.1 version (Fabric and NeoForge) is on the [`main`](https://github.com/WayDougwas/emi-search-plus/tree/main) branch.
 
 ## Building
 
