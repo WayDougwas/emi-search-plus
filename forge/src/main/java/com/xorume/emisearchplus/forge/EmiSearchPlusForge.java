@@ -11,6 +11,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.ScreenEvent;
+import net.minecraftforge.client.settings.KeyModifier;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -49,6 +50,16 @@ public final class EmiSearchPlusForge {
         public String loaderName() {
             return "Forge";
         }
+
+        @Override
+        public boolean hasModifier(KeyMapping key) {
+            return key.getKeyModifier() != KeyModifier.NONE;
+        }
+
+        @Override
+        public boolean modifierActive(KeyMapping key) {
+            return key.isConflictContextAndModifierActive();
+        }
     }
 
     public EmiSearchPlusForge() {
@@ -80,6 +91,9 @@ public final class EmiSearchPlusForge {
             });
             MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, (ScreenEvent.MouseButtonReleased.Pre e) -> {
                 if (SearchOverlay.consumeRelease(e.getButton())) e.setCanceled(true);
+            });
+            MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, (ScreenEvent.MouseScrolled.Pre e) -> {
+                if (SearchOverlay.mouseScrolled(e.getMouseX(), e.getMouseY(), e.getScrollDelta())) e.setCanceled(true);
             });
             MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, (ScreenEvent.Render.Post e) ->
                     SearchOverlay.render(e.getGuiGraphics(), e.getMouseX(), e.getMouseY()));

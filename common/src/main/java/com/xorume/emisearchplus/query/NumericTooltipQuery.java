@@ -19,8 +19,13 @@ import java.util.regex.Pattern;
  * Ex.: $"attack damage"&gt;=10, $energia&gt;1k, $durabilidade&lt;500.
  */
 public final class NumericTooltipQuery extends Query {
-    private static final Pattern FORM = Pattern.compile("^(.*?)\\s*(>=|<=|!=|>|<|=)\\s*(-?\\d+(?:[.,]\\d+)?)([kKmMgG]?)$");
-    private static final Pattern NUMBER = Pattern.compile("-?\\d[\\d.,]*");
+    private static final Pattern FORM = Pattern.compile("^(.*?)\\s*(>=|<=|!=|>|<|=)\\s*(-?\\d+(?:[.,]\\d+)*)([kKmMgG]?)$");
+    /**
+     * Número e, se houver, o sufixo: colado e sem letra depois ("10k", "1.5M") ou junto da unidade de energia ("10 kFE").
+     * O "m" minúsculo solto não conta: é minuto ou metro ("3m 20s").
+     */
+    private static final Pattern NUMBER = Pattern.compile(
+            "(-?\\d[\\d.,]*)(?:([kKMgGbB])(?![\\p{L}\\p{N}])|\\s?([kKmMgG])(?=(?i:fe|rf|eu|ae|j)(?![\\p{L}\\p{N}])))?");
 
     private final String label;
     private final String op;
@@ -47,14 +52,23 @@ public final class NumericTooltipQuery extends Query {
         if (!m.matches()) return null;
         String label = TextNorm.norm(m.group(1).strip());
         if (label.isEmpty()) return null;
-        double v = Double.parseDouble(m.group(3).replace(',', '.'));
-        v *= switch (m.group(4).toLowerCase()) {
-            case "k" -> 1e3;
-            case "m" -> 1e6;
-            case "g" -> 1e9;
+        double v;
+        try {
+            v = NumberText.parse(m.group(3), false) * scale(m.group(4));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        return new NumericTooltipQuery(label, m.group(2), v);
+    }
+
+    private static double scale(String suffix) {
+        if (suffix == null) return 1;
+        return switch (suffix) {
+            case "k", "K" -> 1e3;
+            case "m", "M" -> 1e6;
+            case "g", "G", "b", "B" -> 1e9;
             default -> 1;
         };
-        return new NumericTooltipQuery(label, m.group(2), v);
     }
 
     private boolean test(EmiStack s) {
@@ -65,11 +79,14 @@ public final class NumericTooltipQuery extends Query {
             return false;
         }
         for (Component c : lines) {
-            String line = TextNorm.norm(c.getString());
+            String raw = c.getString();
+            String line = TextNorm.norm(raw);
             int at = line.indexOf(label);
             if (at < 0) continue;
-            Double n = firstNumber(line, at + label.length());
-            if (n == null) n = firstNumber(line, 0);
+            // o texto original distingue "M" (milhão) de "m"; só serve se a normalização não mudou as posições
+            String src = raw.length() == line.length() ? raw : line;
+            Double n = firstNumber(src, at + label.length());
+            if (n == null) n = firstNumber(src, 0);
             if (n != null && compare(n)) return true;
         }
         return false;
@@ -78,12 +95,10 @@ public final class NumericTooltipQuery extends Query {
     private static Double firstNumber(String line, int from) {
         Matcher m = NUMBER.matcher(line);
         if (!m.find(Math.min(from, line.length()))) return null;
-        String raw = m.group();
+        String raw = m.group(1);
         while (!raw.isEmpty() && (raw.endsWith(".") || raw.endsWith(","))) raw = raw.substring(0, raw.length() - 1);
         try {
-            // "1,000" / "1.000" (milhar) vs "1.5" / "1,5" (decimal)
-            if (raw.matches("-?\\d{1,3}([.,]\\d{3})+")) return Double.parseDouble(raw.replaceAll("[.,]", ""));
-            return Double.parseDouble(raw.replace(',', '.').replaceAll("\\.(?=.*\\.)", ""));
+            return NumberText.parse(raw, true) * scale(m.group(2) != null ? m.group(2) : m.group(3));
         } catch (NumberFormatException e) {
             return null;
         }

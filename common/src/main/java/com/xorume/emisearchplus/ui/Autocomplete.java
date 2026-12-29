@@ -1,11 +1,12 @@
 package com.xorume.emisearchplus.ui;
 
-import com.xorume.emisearchplus.Config;
 import com.xorume.emisearchplus.TextNorm;
 import com.xorume.emisearchplus.query.SearchIndex;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import com.xorume.emisearchplus.platform.Platform;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -24,7 +25,12 @@ public final class Autocomplete {
         }
     }
 
-    private record Cand(String value, String hint, String key) {}
+    /** norm: value normalizado; key: texto pesquisado. Prontos de antemão: a lista de ids tem milhares de entradas. */
+    private record Cand(String value, String hint, String norm, String key) {
+        Cand(String value, String hint, String key) {
+            this(value, hint, TextNorm.norm(value), key);
+        }
+    }
 
     private static List<Cand> mods, tags, ids, tabs;
 
@@ -34,8 +40,8 @@ public final class Autocomplete {
         return Character.isWhitespace(c) || c == '|' || c == '{' || c == '}';
     }
 
+    /** Todas as sugestões, na ordem em que aparecem; quem mostra decide quantas cabem. */
     public static List<Suggestion> compute(String text, int cursor, List<String> history, List<String> pins) {
-        int max = Config.get().maxSuggestions;
         List<Suggestion> out = new ArrayList<>();
         if (text.isBlank()) {
             Set<String> seen = new LinkedHashSet<>();
@@ -47,7 +53,6 @@ public final class Autocomplete {
             }
             if (history != null) {
                 for (String h : history) {
-                    if (out.size() >= max + (pins == null ? 0 : pins.size())) break;
                     if (h == null || h.isBlank() || !seen.add(h)) continue;
                     out.add(new Suggestion(h, "", h, 0, text.length(), h));
                 }
@@ -55,23 +60,43 @@ public final class Autocomplete {
             return out;
         }
         cursor = Math.max(0, Math.min(cursor, text.length()));
-        int start = cursor;
-        while (start > 0 && !boundary(text.charAt(start - 1))) start--;
-        int end = cursor;
-        while (end < text.length() && !boundary(text.charAt(end))) end++;
+        int start = 0;
+        boolean quoted = false; // dentro de aspas o espaço não separa termos
+        for (int i = 0; i < cursor; i++) {
+            char c = text.charAt(i);
+            if (c == '\\') i++;
+            else if (c == '"') quoted = !quoted;
+            else if (!quoted && boundary(c)) start = i + 1;
+        }
+        int end = quoted ? text.indexOf('"', cursor) + 1 : 0;
+        if (end == 0) {
+            end = cursor;
+            while (end < text.length() && !boundary(text.charAt(end))) end++;
+        }
         String tok = text.substring(start, cursor);
         int off = 0;
+        boolean all = false;
         while (off < tok.length() && tok.charAt(off) == '-') off++;
         if (off < tok.length() && "<>^".indexOf(tok.charAt(off)) >= 0) {
             off++;
-            if (off + 1 < tok.length() && tok.charAt(off) == '&' && "@#&%$~".indexOf(tok.charAt(off + 1)) >= 0) off++;
+            if (off < tok.length() && tok.charAt(off) == '&') { // "<&" = todas as entradas; o "&" não é prefixo de id
+                off++;
+                all = true;
+            }
         }
         while (off < tok.length() && tok.charAt(off) == '-') off++;
         if (off >= tok.length()) return out;
         char p = tok.charAt(off);
-        if ("@#&%".indexOf(p) < 0) return out;
         String partial = tok.substring(off + 1);
+        if (all && Character.isLetter(p)) { // "<&iron": sugere ids, completando para "<&&minecraft:iron_ingot"
+            p = '&';
+            partial = tok.substring(off);
+        }
+        if ("@#&%".indexOf(p) < 0) return out;
+        boolean exact = p == '@' && partial.startsWith("="); // "@=mod"
+        if (exact) partial = partial.substring(1);
         if (partial.startsWith("\"")) partial = partial.substring(1);
+        if (partial.endsWith("\"")) partial = partial.substring(0, partial.length() - 1);
         String np = TextNorm.norm(partial);
         List<Cand> pool = switch (p) {
             case '@' -> mods();
@@ -82,17 +107,22 @@ public final class Autocomplete {
         List<Cand> hits = new ArrayList<>();
         for (Cand c : pool) if (c.key.contains(np)) hits.add(c);
         hits.sort(Comparator.<Cand>comparingInt(c -> rank(c, np)).thenComparingInt(c -> c.value.length()).thenComparing(c -> c.value));
+        String prefix = exact ? "@=" : String.valueOf(p);
         for (Cand c : hits) {
-            if (out.size() >= max) break;
+            // "@create" também acha os addons do Create: oferece a versão exata
+            if (p == '@' && !exact && hits.size() > 1 && c.norm.equals(np)) {
+                out.add(new Suggestion("@=" + c.value, Component.translatable("emisearchplus.suggest.exact_mod").getString(),
+                        "@=" + c.value, start + off, end));
+            }
+            if (c.value.equals(partial)) continue;
             String ins = c.value.indexOf(' ') >= 0 ? "\"" + c.value + "\"" : c.value;
-            if (ins.equals(partial)) continue;
-            out.add(new Suggestion(p + c.value, c.hint, p + ins, start + off, end));
+            out.add(new Suggestion(prefix + c.value, c.hint, prefix + ins, start + off, end));
         }
         return out;
     }
 
     private static int rank(Cand c, String np) {
-        String v = TextNorm.norm(c.value);
+        String v = c.norm;
         if (v.startsWith(np)) return 0;
         int colon = v.indexOf(':');
         if (colon >= 0 && v.startsWith(np, colon + 1)) return 1;

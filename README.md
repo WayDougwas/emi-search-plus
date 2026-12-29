@@ -21,9 +21,12 @@
 iron ingot              both words (space = AND)
 {iron|gold} -@minecraft iron or gold, not from Minecraft
 =tar                    the whole word "tar" (not Mortar)
+@=create                exactly this mod, without its add-ons
 tar*  /  *tar           a word starting / ending with "tar"
 $"attack damage">=10    a number in the tooltip
 <#c:ingots >@create     recipe bar: an input tagged c:ingots, an output from Create
+!smelting | !crafting    recipe bar: either category
+-iron                   recipe bar: iron nowhere in the recipe
 ```
 
 Press **F1** in game for the full list, with clickable examples.

@@ -20,8 +20,15 @@ import java.util.Set;
 
 /** Índices extras construídos logo depois do {@code EmiSearch.bake()}. */
 public final class SearchIndex {
-    /** Stack equivalente (ignora quantidade) -> instância indexada pelo EMI. */
-    private static volatile Map<EmiStack, EmiStack> canon = Map.of();
+    /**
+     * Identidade de um stack, sem a quantidade: item + NBT. O equals do EmiStack não serve,
+     * porque por padrão ignora o NBT e junta todas as variantes de um item.
+     */
+    private record Key(Object key, Object nbt) {}
+
+    /** Stack equivalente -> instância indexada pelo EMI. */
+    private static volatile Map<Object, EmiStack> canon = Map.of();
+    private static volatile net.minecraft.locale.Language englishLang;
     /** Iniciais das palavras do nome, alinhado com {@link #initialStacks}. */
     private static volatile String[] initials = new String[0];
     private static volatile EmiStack[] initialStacks = new EmiStack[0];
@@ -44,7 +51,7 @@ public final class SearchIndex {
         try {
             Set<EmiStack> baked = EmiSearch.bakedStacks;
             if (baked == null) return;
-            Map<EmiStack, EmiStack> c = new HashMap<>(baked.size() * 2);
+            Map<Object, EmiStack> c = new HashMap<>(baked.size() * 2);
             List<String> ini = new ArrayList<>(baked.size());
             List<EmiStack> iniS = new ArrayList<>(baked.size());
             Map<String, List<EmiStack>> w = new HashMap<>();
@@ -55,7 +62,7 @@ public final class SearchIndex {
             List<EmiStack> allS = new ArrayList<>(baked.size());
             List<String> allN = new ArrayList<>(baked.size());
             for (EmiStack s : baked) {
-                c.putIfAbsent(s, s);
+                c.putIfAbsent(key(s), s);
                 try {
                     if (s.getId() != null) mc.merge(s.getId().getNamespace(), 1, Integer::sum);
                 } catch (Throwable ignored) {
@@ -99,6 +106,7 @@ public final class SearchIndex {
             if (enArr != null) enArr.generate();
             english = enArr;
             englishNames = enNames;
+            englishLang = en;
             tabs = null;
         } catch (Throwable t) {
             EmiSearchPlus.LOG.error("EMI Search Plus: falha ao indexar", t);
@@ -115,7 +123,17 @@ public final class SearchIndex {
     }
 
     public static String englishName(EmiStack s) {
-        return englishNames.get(canonical(s));
+        EmiStack c = canon.get(key(s));
+        if (c != null) return englishNames.get(c);
+        // variante fora do índice (ex.: ferramenta gasta): resolve na hora
+        net.minecraft.locale.Language en = englishLang;
+        if (en == null) return null;
+        try {
+            String e = TextNorm.norm(EnglishText.of(s.getName(), en));
+            return e.isEmpty() || e.equals(TextNorm.norm(s.getName().getString())) ? null : e;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /** Stacks cujo nome normalizado (ou nome em inglês) casa com o padrão. */
@@ -139,9 +157,18 @@ public final class SearchIndex {
         return modCounts.getOrDefault(namespace, 0);
     }
 
+    /** Chave de mapa para um stack: igual para o mesmo item com o mesmo NBT, em qualquer quantidade. */
+    public static Object key(EmiStack s) {
+        try {
+            return new Key(s.getKey(), s.getNbt());
+        } catch (Throwable t) {
+            return s;
+        }
+    }
+
     /** A instância indexada equivalente, ou o próprio stack. */
     public static EmiStack canonical(EmiStack s) {
-        EmiStack c = canon.get(s);
+        EmiStack c = canon.get(key(s));
         return c == null ? s : c;
     }
 

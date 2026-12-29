@@ -13,6 +13,9 @@ public interface RecipeSearchHolder {
     /** A barra, ou null se desligada. */
     EditBox esp$searchBox();
 
+    /** Foca a barra (tirando o foco da barra principal do EMI). */
+    void esp$focusSearch();
+
     static void remember(String q) {
         if (q == null || q.isBlank()) return;
         HISTORY.remove(q);

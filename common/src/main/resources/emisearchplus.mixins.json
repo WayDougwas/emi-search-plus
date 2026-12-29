@@ -9,6 +9,7 @@
     "SearchWorkerMixin",
     "EmiSearchWidgetMixin",
     "EmiSearchWidgetAccessor",
+    "RecipeBookComponentAccessor",
     "RecipeScreenMixin",
     "ConfigScreenMixin",
     "EmiScreenManagerMixin"

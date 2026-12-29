@@ -24,11 +24,11 @@ public final class SearchOverlay {
     private static String lastText;
     private static int lastCursor = -1;
     private static List<Autocomplete.Suggestion> suggestions = List.of();
-    private static int selected;
+    private static final ListScroll scroll = new ListScroll();
     private static boolean navigated;
     private static String dismissedFor;
-    // área desenhada da lista (para cliques)
-    private static int listX, listY, listW;
+    // área desenhada da lista (para cliques e para a roda do mouse)
+    private static int listX, listY, listW, listH;
 
     private SearchOverlay() {}
 
@@ -51,7 +51,7 @@ public final class SearchOverlay {
     }
 
     /** Tela onde o EMI está ativo (inventários, receitas, configuração do EMI). */
-    private static boolean emiScreen(Screen screen) {
+    static boolean emiScreen(Screen screen) {
         if (screen instanceof RecipeSearchHolder || screen instanceof dev.emi.emi.screen.ConfigScreen) return true;
         try {
             dev.emi.emi.screen.EmiScreenBase base = dev.emi.emi.screen.EmiScreenBase.getCurrent();
@@ -81,11 +81,12 @@ public final class SearchOverlay {
         lastBox = a.box();
         lastText = text;
         lastCursor = cursor;
-        selected = 0;
         navigated = false;
         if (!Objects.equals(dismissedFor, text)) dismissedFor = null;
         suggestions = Config.get().autocomplete && Calculator.tryEval(text) == null
                 ? Autocomplete.compute(text, cursor, a.history(), a.pins()) : List.of();
+        scroll.reset(suggestions.size());
+        listW = 0;
     }
 
     private static boolean listVisible() {
@@ -121,28 +122,43 @@ public final class SearchOverlay {
             }
         }
         if (listVisible()) {
-            int w = box.getWidth();
-            for (Autocomplete.Suggestion s : suggestions) {
-                w = Math.max(w, font.width(s.display()) + (s.hint().isEmpty() ? 0 : font.width(s.hint()) + 8) + 8);
+            // embaixo da barra se couber, senão em cima, senão no lado maior com menos linhas
+            int under = box.getY() + box.getHeight() + 1;
+            int roomBelow = (screenH - under - 2) / ROW, roomAbove = (box.getY() - 3) / ROW;
+            int rows = Math.min(Math.max(1, Config.get().maxSuggestions), suggestions.size());
+            boolean below = rows <= roomBelow || (rows > roomAbove && roomBelow >= roomAbove);
+            scroll.setVisible(Math.min(rows, below ? roomBelow : roomAbove));
+            rows = scroll.rows();
+            int first = scroll.offset();
+            // só mede as linhas à vista; a largura cresce ao rolar, mas não encolhe
+            int w = Math.max(box.getWidth(), listW);
+            for (int i = first; i < first + rows; i++) {
+                Autocomplete.Suggestion s = suggestions.get(i);
+                w = Math.max(w, font.width(s.display()) + (s.hint().isEmpty() ? 0 : font.width(s.hint()) + 8) + 10);
             }
-            int h = suggestions.size() * ROW + 2;
+            int h = rows * ROW + 2;
             int x = Math.max(0, Math.min(box.getX(), g.guiWidth() - w));
-            int y = box.getY() + box.getHeight() + 1;
-            if (y + h > screenH) y = box.getY() - h - 1;
+            int y = below ? under : box.getY() - h - 1;
             listX = x;
             listY = y;
             listW = w;
+            listH = h;
             g.fill(x, y, x + w, y + h, 0xF0100010);
             g.renderOutline(x, y, w, h, 0xFF5028A0);
-            for (int i = 0; i < suggestions.size(); i++) {
+            for (int i = first; i < first + rows; i++) {
                 Autocomplete.Suggestion s = suggestions.get(i);
-                int ry = y + 1 + i * ROW;
+                int ry = y + 1 + (i - first) * ROW;
                 boolean hover = mx >= x && mx < x + w && my >= ry && my < ry + ROW;
-                if (i == selected || hover) g.fill(x + 1, ry, x + w - 1, ry + ROW, i == selected ? 0x806040C0 : 0x40FFFFFF);
+                if (i == scroll.selected() || hover) g.fill(x + 1, ry, x + w - 1, ry + ROW, i == scroll.selected() ? 0x806040C0 : 0x40FFFFFF);
                 g.drawString(font, s.display(), x + 4, ry + 2, 0xFFFFFF, false);
                 if (!s.hint().isEmpty()) {
-                    g.drawString(font, s.hint(), x + w - 4 - font.width(s.hint()), ry + 2, 0x909090, false);
+                    g.drawString(font, s.hint(), x + w - 5 - font.width(s.hint()), ry + 2, 0x909090, false);
                 }
+            }
+            if (scroll.scrolls()) {
+                int top = y + 1 + scroll.thumbTop(h - 2);
+                g.fill(x + w - 3, y + 1, x + w - 1, y + h - 1, 0x40FFFFFF);
+                g.fill(x + w - 3, top, x + w - 1, top + scroll.thumbHeight(h - 2), 0xFFA080E0);
             }
         }
         g.pose().popPose();
@@ -185,7 +201,7 @@ public final class SearchOverlay {
         if (HoverSearch.keyPressed(key)) return true;
         Screen screen = Minecraft.getInstance().screen;
         if (screen != null && !(screen instanceof HelpScreen) && emiScreen(screen)
-                && HelpScreen.KEY.matches(key, scan)) {
+                && Keys.pressed(HelpScreen.KEY, key, scan)) {
             Minecraft.getInstance().setScreen(new HelpScreen(screen));
             return true;
         }
@@ -208,15 +224,15 @@ public final class SearchOverlay {
             }
         }
         if (!listVisible()) return false;
-        int n = suggestions.size();
         switch (key) {
-            case 264 -> { selected = (selected + 1) % n; navigated = true; return true; }
-            case 265 -> { selected = (selected - 1 + n) % n; navigated = true; return true; }
-            case 258 -> { apply(a, selected); return true; }
+            case 264 -> { scroll.move(1); navigated = true; return true; }
+            case 265 -> { scroll.move(-1); navigated = true; return true; }
+            case 266, 267 -> { scroll.page(key == 267 ? 1 : -1); navigated = true; return true; } // Page Up/Down
+            case 258 -> { apply(a, scroll.selected()); return true; }
             case 256 -> { dismissedFor = a.box().getValue(); return true; }
             default -> {
                 if (enter && navigated) {
-                    apply(a, selected);
+                    apply(a, scroll.selected());
                     return true;
                 }
                 return false;
@@ -240,19 +256,31 @@ public final class SearchOverlay {
         return r;
     }
 
+    /** Roda do mouse. @return true se estava sobre a lista (o que há atrás dela não rola nem troca de página). */
+    public static boolean mouseScrolled(double mx, double my, double amount) {
+        if (active() == null || !listVisible()) return false;
+        if (mx < listX || mx >= listX + listW || my < listY || my >= listY + listH) return false;
+        scroll.wheel(amount);
+        return true;
+    }
+
     private static boolean mouseClickedInner(double mx, double my, int button) {
         if (HoverSearch.mouseClicked(mx, my, button)) return true;
         Active a = active();
         if (a == null || !listVisible() || (button != 0 && button != 1)) return false;
         if (mx < listX || mx >= listX + listW) return false;
-        int i = (int) Math.floor((my - listY - 1) / ROW);
-        if (my < listY || i < 0 || i >= suggestions.size()) return false;
+        int row = (int) Math.floor((my - listY - 1) / ROW);
+        if (row < 0 || row >= scroll.rows()) return false;
+        int i = scroll.offset() + row;
         if (button == 1) {
             // clique direito numa busca do histórico: fixa / desafixa
             String h = suggestions.get(i).history();
             if (h == null) return false;
             HistoryStore.togglePin(a.pins(), h);
+            int first = scroll.offset();
             lastText = null; // recalcula a lista
+            refresh(a);
+            scroll.scrollTo(first);
             return true;
         }
         apply(a, i);

@@ -18,6 +18,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Modo "emi": troca as folhas do parser original (prefixos &amp; % ~, acentos, iniciais/fuzzy).
@@ -28,6 +30,12 @@ public class CompiledQueryMixin {
     @Shadow @Final @Mutable public Query fullQuery;
 
     // Instance handlers, not static: Forge 1.20.1 ships Mixin 0.8.5, which rejects a static handler in a constructor.
+    @Redirect(method = "<init>", at = @At(value = "INVOKE",
+            target = "Ljava/util/regex/Pattern;matcher(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;"))
+    private Matcher esp$tokens(Pattern tokens, CharSequence query) {
+        return Queries.EMI_TOKENS.matcher(query);
+    }
+
     @Redirect(method = "<init>", at = @At(value = "INVOKE",
             target = "Ldev/emi/emi/search/QueryType;fromString(Ljava/lang/String;)Ldev/emi/emi/search/QueryType;"))
     private QueryType esp$type(String s) {
