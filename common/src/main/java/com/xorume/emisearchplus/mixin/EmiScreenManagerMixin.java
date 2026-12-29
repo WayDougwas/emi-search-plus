@@ -26,6 +26,11 @@ public class EmiScreenManagerMixin {
         if (SearchOverlay.consumeRelease(event)) cir.setReturnValue(true);
     }
 
+    @Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true)
+    private static void esp$scroll(double mouseX, double mouseY, double amount, CallbackInfoReturnable<Boolean> cir) {
+        if (SearchOverlay.mouseScrolled(mouseX, mouseY, amount)) cir.setReturnValue(true);
+    }
+
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
     private static void esp$key(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
         if (SearchOverlay.keyPressed(event)) cir.setReturnValue(true);

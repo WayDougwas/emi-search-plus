@@ -23,6 +23,16 @@ public interface Platform {
     /** "Fabric" or "NeoForge", for log messages. */
     String loaderName();
 
+    /** The player bound this key together with a modifier such as Ctrl (NeoForge only). */
+    default boolean hasModifier(net.minecraft.client.KeyMapping key) {
+        return false;
+    }
+
+    /** That modifier is held right now. */
+    default boolean modifierActive(net.minecraft.client.KeyMapping key) {
+        return true;
+    }
+
     static Platform get() {
         Platform p = Holder.instance;
         if (p == null) throw new IllegalStateException("EMI Search Plus: platform not initialized");

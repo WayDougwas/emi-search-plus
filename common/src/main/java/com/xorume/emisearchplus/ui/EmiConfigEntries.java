@@ -10,6 +10,7 @@ import dev.emi.emi.screen.widget.config.ConfigEntryWidget;
 import dev.emi.emi.screen.widget.config.EnumWidget;
 import dev.emi.emi.screen.widget.config.GroupNameWidget;
 import dev.emi.emi.screen.widget.config.IntWidget;
+import dev.emi.emi.runtime.EmiReloadManager;
 import dev.emi.emi.search.EmiSearch;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -20,6 +21,10 @@ import net.minecraft.network.chat.MutableComponent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -159,16 +164,29 @@ public final class EmiConfigEntries {
 
     /** O índice sem acento é montado no bake do EMI: refaz em segundo plano. */
     private static void rebake() {
-        Thread t = new Thread(() -> {
-            try {
-                EmiSearch.bake();
-                Minecraft.getInstance().execute(EmiConfigEntries::research);
-            } catch (Throwable e) {
-                EmiSearchPlus.LOG.error("EMI Search Plus: falha ao reindexar", e);
-            }
-        }, "EMI Search Plus rebake");
+        if (REBAKE_QUEUED.compareAndSet(false, true)) REBAKE.execute(EmiConfigEntries::rebakeNow);
+    }
+
+    /** Uma thread só: dois bakes ao mesmo tempo deixavam a opção "appendItemModId" do EMI desligada. */
+    private static final ScheduledExecutorService REBAKE = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "EMI Search Plus rebake");
         t.setDaemon(true);
-        t.start();
+        return t;
+    });
+    private static final AtomicBoolean REBAKE_QUEUED = new AtomicBoolean();
+
+    private static void rebakeNow() {
+        if (EmiReloadManager.getStatus() == 1) { // o EMI está recarregando e faz o próprio bake: espera
+            REBAKE.schedule(EmiConfigEntries::rebakeNow, 500, TimeUnit.MILLISECONDS);
+            return;
+        }
+        REBAKE_QUEUED.set(false);
+        try {
+            EmiSearch.bake();
+            Minecraft.getInstance().execute(EmiConfigEntries::research);
+        } catch (Throwable e) {
+            EmiSearchPlus.LOG.error("EMI Search Plus: falha ao reindexar", e);
+        }
     }
 
     /** O grupo estava recolhido na tela anterior? */

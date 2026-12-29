@@ -54,6 +54,7 @@ public final class EmiSearchPlusFabric implements ClientModInitializer {
             ScreenKeyboardEvents.allowKeyPress(screen).register((s, event) -> !SearchOverlay.keyPressed(event));
             ScreenMouseEvents.allowMouseClick(screen).register((s, event) -> !SearchOverlay.mouseClicked(event));
             ScreenMouseEvents.allowMouseRelease(screen).register((s, event) -> !SearchOverlay.consumeRelease(event));
+            ScreenMouseEvents.allowMouseScroll(screen).register((s, mx, my, dx, dy) -> !SearchOverlay.mouseScrolled(mx, my, dy));
             ScreenEvents.afterExtract(screen).register((s, g, mx, my, delta) -> SearchOverlay.render(g, mx, my));
             ScreenEvents.remove(screen).register(s -> EmiSearchPlus.onScreenClosed());
         });

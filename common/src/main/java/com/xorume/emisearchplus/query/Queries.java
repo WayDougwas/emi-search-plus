@@ -22,7 +22,9 @@ import net.minecraft.world.level.material.Fluid;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -54,6 +56,7 @@ public final class Queries {
     public static final class And extends Query {
         private final List<Query> qs;
         public And(List<Query> qs) { this.qs = qs; }
+        public List<Query> parts() { return qs; }
         @Override public boolean matches(EmiStack s) { for (Query q : qs) if (safe(q, s, true) == q.negated) return false; return true; }
         @Override public boolean matchesUnbaked(EmiStack s) { for (Query q : qs) if (safe(q, s, false) == q.negated) return false; return true; }
     }
@@ -61,6 +64,7 @@ public final class Queries {
     public static final class Or extends Query {
         private final List<Query> qs;
         public Or(List<Query> qs) { this.qs = qs; }
+        public List<Query> parts() { return qs; }
         @Override public boolean matches(EmiStack s) { for (Query q : qs) if (safe(q, s, true) != q.negated) return true; return false; }
         @Override public boolean matchesUnbaked(EmiStack s) { for (Query q : qs) if (safe(q, s, false) != q.negated) return true; return false; }
     }
@@ -68,6 +72,7 @@ public final class Queries {
     public static final class Not extends Query {
         private final Query q;
         public Not(Query q) { this.q = q; }
+        public Query inner() { return q; }
         @Override public boolean matches(EmiStack s) { return safe(q, s, true) == q.negated; }
         @Override public boolean matchesUnbaked(EmiStack s) { return safe(q, s, false) == q.negated; }
     }
@@ -118,6 +123,9 @@ public final class Queries {
 
     public enum Kind { PLAIN, QUOTED, REGEX }
 
+    /** Prefixo interno das folhas de "@=mod" (o texto chega sem o "@="). */
+    public static final char EXACT_MOD = '\u2261';
+
     /**
      * Cria a query de uma folha. prefix: 0 (padrão), '@' mod, '$' tooltip, '#' tag, '&' id, '%' aba criativa, '~' tipo.
      * Lança {@link java.util.regex.PatternSyntaxException} para regex inválida.
@@ -146,6 +154,7 @@ public final class Queries {
         if (regex) Pattern.compile(text); // valida
         return switch (prefix) {
             case '@' -> regex ? new RegexModQuery(text) : mod(TextNorm.norm(text));
+            case EXACT_MOD -> regex ? new RegexModQuery(text) : exactMod(TextNorm.norm(text));
             case '$' -> regex ? new RegexTooltipQuery(text) : new TooltipQuery(TextNorm.norm(text));
             case '#' -> regex ? new RegexTagQuery(text) : new TagQuery(text.toLowerCase(Locale.ROOT));
             case '&' -> id(text, regex);
@@ -200,6 +209,22 @@ public final class Queries {
         return new Wrap(new ModQuery(n), s -> {
             Identifier id = s.getId();
             return id != null && (TextNorm.norm(EmiUtil.getModName(id.getNamespace())).contains(n) || id.getNamespace().contains(n));
+        });
+    }
+
+    /** "@=create": o id ou o nome do mod é exatamente n (não acha "createaddition"). */
+    public static Query exactMod(String n) {
+        Map<String, Boolean> cache = new ConcurrentHashMap<>();
+        return new Pred(s -> {
+            Identifier id = s.getId();
+            return id != null && cache.computeIfAbsent(id.getNamespace(), ns -> {
+                if (ns.equals(n)) return true;
+                try {
+                    return TextNorm.norm(EmiUtil.getModName(ns)).equals(n);
+                } catch (Throwable t) {
+                    return false;
+                }
+            });
         });
     }
 
@@ -290,6 +315,13 @@ public final class Queries {
 
     // ---------------------------------------------------------------- modo "emi"
 
+    /**
+     * EmiSearch.TOKENS, com os prefixos novos também aceitos antes de aspas e regex:
+     * sem isso %"building blocks" era cortado no espaço.
+     */
+    public static final Pattern EMI_TOKENS = Pattern.compile("-?(?:[&%~](?=[\"/])|@=(?=\")|[@#$])?"
+            + "(\\/(\\\\.|[^\\\\\\/])+\\/|\\\"(\\.|[^\\\"])+\\\"|[^\\s|]+|\\||\\&)");
+
     /** Substitui as folhas criadas pelo parser original do EMI (prefixos novos, acentos, iniciais/fuzzy). */
     public static void emiAddQuery(String s, boolean negated, List<Query> out,
                                    Function<String, Query> normal, Function<String, Query> regex, boolean isDefault) {
@@ -301,10 +333,14 @@ public final class Queries {
             boolean quoted = body.length() > 1 && body.startsWith("\"") && body.endsWith("\"");
             if (isRegex || quoted) body = body.substring(1, body.length() - 1);
             try {
-                q = leaf(p, body, isRegex ? Kind.REGEX : Kind.PLAIN);
+                q = leaf(p, body, isRegex ? Kind.REGEX : quoted ? Kind.QUOTED : Kind.PLAIN);
             } catch (Exception e) {
                 q = new Const(false);
             }
+        } else if (EMI_TYPE.get() == dev.emi.emi.search.QueryType.MOD && s.length() > 1 && s.startsWith("=")) {
+            String body = s.substring(1);
+            if (body.length() > 1 && body.startsWith("\"") && body.endsWith("\"")) body = body.substring(1, body.length() - 1);
+            q = exactMod(TextNorm.norm(body));
         } else if (s.length() > 1 && s.startsWith("/") && s.endsWith("/")) {
             q = regex.apply(s.substring(1, s.length() - 1));
         } else {

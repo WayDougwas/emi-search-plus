@@ -18,6 +18,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.client.settings.KeyModifier;
 import net.neoforged.neoforge.common.NeoForge;
 
 import java.nio.file.Path;
@@ -46,6 +47,16 @@ public final class EmiSearchPlusNeoForge {
         public String loaderName() {
             return "NeoForge";
         }
+
+        @Override
+        public boolean hasModifier(KeyMapping key) {
+            return key.getKeyModifier() != KeyModifier.NONE;
+        }
+
+        @Override
+        public boolean modifierActive(KeyMapping key) {
+            return key.isConflictContextAndModifierActive();
+        }
     }
 
     public EmiSearchPlusNeoForge(IEventBus modBus, ModContainer container) {
@@ -68,6 +79,9 @@ public final class EmiSearchPlusNeoForge {
         });
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, (ScreenEvent.MouseButtonReleased.Pre e) -> {
             if (SearchOverlay.consumeRelease(e.getMouseButtonEvent())) e.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, (ScreenEvent.MouseScrolled.Pre e) -> {
+            if (SearchOverlay.mouseScrolled(e.getMouseX(), e.getMouseY(), e.getScrollDeltaY())) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (ScreenEvent.Render.Post e) ->
                 SearchOverlay.render(e.getGuiGraphics(), e.getMouseX(), e.getMouseY()));

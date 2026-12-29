@@ -73,7 +73,7 @@ public class HelpScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         // a mesma tecla fecha a ajuda (se o campo de busca não estiver focado)
-        if ((searchField == null || !searchField.isFocused()) && !KEY.isUnbound() && KEY.matches(event)) {
+        if ((searchField == null || !searchField.isFocused()) && Keys.pressed(KEY, event)) {
             onClose();
             return true;
         }
@@ -148,6 +148,7 @@ public class HelpScreen extends Screen {
             List<ClientTooltipComponent> tip = list.getHoveredEntry().getTooltip(mx, my);
             if (tip != null && !tip.isEmpty()) EmiRenderHelper.drawTooltip(this, ctx, tip, mx, my, Math.min(width / 2 - 16, 200));
         }
+        ctx.flushDeferredTooltips(); // o drawTooltip só guarda o tooltip; cada tela do EMI precisa soltá-los
     }
 
     /** Coloca o exemplo na barra de onde a ajuda foi aberta e volta. */
@@ -157,7 +158,7 @@ public class HelpScreen extends Screen {
             EditBox b = h.esp$searchBox();
             b.setValue(example);
             b.moveCursorToEnd(false);
-            b.setFocused(true);
+            h.esp$focusSearch();
             return;
         }
         try {

@@ -18,6 +18,7 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.input.PreeditEvent;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
@@ -75,6 +76,11 @@ public abstract class RecipeScreenMixin extends Screen implements RecipeSearchHo
     @Override
     public EditBox esp$searchBox() {
         return esp$box;
+    }
+
+    @Override
+    public void esp$focusSearch() {
+        esp$focus(true);
     }
 
     // ------------------------------------------------------------------ layout
@@ -200,10 +206,15 @@ public abstract class RecipeScreenMixin extends Screen implements RecipeSearchHo
         esp$focused = esp$box != null && esp$box.isFocused();
         int cursor = esp$box != null ? esp$box.getCursorPosition() : -1;
         this.rebuildWidgets();
-        if (esp$box != null && cursor >= 0) esp$box.setCursorPosition(Math.min(cursor, esp$box.getValue().length()));
+        if (esp$box != null && cursor >= 0) {
+            esp$box.setCursorPosition(Math.min(cursor, esp$box.getValue().length()));
+            // sem isto o resto do texto ficava selecionado e a próxima letra digitada o apagava
+            esp$box.setHighlightPos(esp$box.getCursorPosition());
+        }
         if (keep) {
             try {
-                focusCategory(focused);
+                // já na categoria certa: focusCategory voltaria para a página 0
+                if (getFocusedCategory() != focused) focusCategory(focused);
             } catch (Throwable ignored) {
             }
         }
@@ -213,20 +224,27 @@ public abstract class RecipeScreenMixin extends Screen implements RecipeSearchHo
     private void esp$focus(boolean f) {
         if (esp$box == null) return;
         if (!f && esp$box.isFocused()) RecipeSearchHolder.remember(esp$box.getValue());
-        esp$box.setFocused(f);
-        esp$focused = f;
+        // o jogo liga/desliga o IME a cada mudança de foco: quem perde o foco vem antes de quem ganha
         if (f && EmiScreenManager.search != null && EmiScreenManager.search.isFocused()) {
             EmiScreenManager.search.setFocused(false);
         }
+        esp$box.setFocused(f);
+        esp$focused = f;
     }
 
     // ------------------------------------------------------------------ desenho
 
-    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    /** Antes de o EMI soltar os tooltips guardados, para eles ficarem por cima da barra e dos contornos. */
+    @Inject(method = "extractRenderState", at = @At(value = "INVOKE",
+            target = "Ldev/emi/emi/runtime/EmiDrawContext;flushDeferredTooltips()V"))
     private void esp$render(GuiGraphicsExtractor g, int mx, int my, float delta, CallbackInfo ci) {
         EditBox b = esp$box;
         if (b == null) return;
-        if (b.isFocused() && EmiScreenManager.search != null && EmiScreenManager.search.isFocused()) esp$focus(false);
+        if (b.isFocused() && EmiScreenManager.search != null && EmiScreenManager.search.isFocused()) {
+            esp$focus(false);
+            // tirar o foco daqui desligou o IME que a barra principal acabou de ligar
+            Minecraft.getInstance().onTextInputFocusChange(EmiScreenManager.search, true);
+        }
         String count = esp$shown < 0 ? "" : esp$shown + "/" + esp$total;
         int cw = count.isEmpty() ? 0 : this.font.width(count) + 6;
         b.setX(x + 1);
@@ -238,7 +256,7 @@ public abstract class RecipeScreenMixin extends Screen implements RecipeSearchHo
             try {
                 for (dev.emi.emi.screen.WidgetGroup grp : currentPage) {
                     for (dev.emi.emi.api.widget.Widget w : grp.widgets) {
-                        if (!(w instanceof dev.emi.emi.api.widget.SlotWidget sw) || !hl.highlights(sw.getStack())) continue;
+                        if (!(w instanceof dev.emi.emi.api.widget.SlotWidget sw) || !hl.highlights(grp.recipe, sw.getStack(), sw.getRecipe() != null)) continue;
                         Bounds sb = sw.getBounds();
                         int sx = grp.x() + sb.x(), sy = grp.y() + sb.y();
                         g.fill(sx + 1, sy + 1, sx + sb.width() - 1, sy + sb.height() - 1, 0x30FFD040);
@@ -287,10 +305,17 @@ public abstract class RecipeScreenMixin extends Screen implements RecipeSearchHo
                 b.keyPressed(event);
             }
             cir.setReturnValue(true);
-        } else if (key == InputConstants.KEY_F && event.hasControlDown()) {
+        } else if (key == InputConstants.KEY_F && event.hasControlDownWithQuirk()) {
             esp$focus(true);
             cir.setReturnValue(true);
         }
+    }
+
+    /** Texto em composição do IME: a barra não é filha da tela, então a tela não o entregaria. */
+    @Override
+    public boolean preeditUpdated(PreeditEvent event) {
+        EditBox b = esp$box;
+        return b != null && b.isFocused() ? b.preeditUpdated(event) : super.preeditUpdated(event);
     }
 
     @Inject(method = "charTyped", at = @At("HEAD"), cancellable = true)
