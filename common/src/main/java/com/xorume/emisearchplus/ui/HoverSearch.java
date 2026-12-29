@@ -2,6 +2,7 @@ package com.xorume.emisearchplus.ui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.xorume.emisearchplus.Config;
+import com.xorume.emisearchplus.mixin.RecipeBookComponentAccessor;
 import com.xorume.emisearchplus.query.Queries;
 import com.xorume.emisearchplus.query.SearchIndex;
 import dev.emi.emi.EmiUtil;
@@ -9,12 +10,17 @@ import dev.emi.emi.api.EmiApi;
 import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
 import dev.emi.emi.screen.EmiScreenManager;
+import dev.emi.emi.screen.RecipeScreen;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.MultiLineEditBox;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -53,6 +59,7 @@ public final class HoverSearch {
 
     private static boolean typing(Screen screen) {
         if (screen.getFocused() instanceof EditBox e && e.isFocused()) return true;
+        if (typingIn(screen, 10)) return true;
         if (screen instanceof RecipeSearchHolder h && h.esp$searchBox() != null && h.esp$searchBox().isFocused()) return true;
         try {
             return EmiApi.isSearchFocused();
@@ -61,15 +68,32 @@ public final class HoverSearch {
         }
     }
 
+    /** Algum campo de texto dentro de c está recebendo texto? (O da busca do criativo não é o foco da tela.) */
+    private static boolean typingIn(ContainerEventHandler c, int depth) {
+        if (depth <= 0) return false;
+        for (GuiEventListener e : c.children()) {
+            if (e instanceof EditBox b && b.canConsumeInput()) return true;
+            if (e instanceof MultiLineEditBox m && m.isFocused()) return true;
+            if (e instanceof RecipeBookComponent book && book.isVisible()) {
+                EditBox b = ((RecipeBookComponentAccessor) book).esp$getSearchBox();
+                if (b != null && b.canConsumeInput()) return true;
+            }
+            if (e instanceof ContainerEventHandler p && typingIn(p, depth - 1)) return true;
+        }
+        return false;
+    }
+
     /** Tecla apertada numa tela: abre o menu se for a tecla do atalho e houver item sob o mouse. */
     public static boolean tryOpen(Screen screen, int key, int scan) {
-        if (!KEY.matches(key, scan) || typing(screen)) return false;
+        if (!Keys.pressed(KEY, key, scan) || !SearchOverlay.emiScreen(screen) || typing(screen)) return false;
         Minecraft mc = Minecraft.getInstance();
         int mx = (int) (mc.mouseHandler.xpos() * mc.getWindow().getGuiScaledWidth() / mc.getWindow().getScreenWidth());
         int my = (int) (mc.mouseHandler.ypos() * mc.getWindow().getGuiScaledHeight() / mc.getWindow().getScreenHeight());
         EmiIngredient ing;
         try {
-            ing = EmiApi.getHoveredStack(mx, my, false).getStack();
+            // true: inclui os slots da tela (inventário, baú), não só os painéis do EMI
+            ing = EmiApi.getHoveredStack(mx, my, true).getStack();
+            if (ing.isEmpty() && screen instanceof RecipeScreen rs) ing = rs.getHoveredStack();
         } catch (Throwable t) {
             return false;
         }

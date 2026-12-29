@@ -70,7 +70,7 @@ public class HelpScreen extends Screen {
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
         // a mesma tecla fecha a ajuda (se o campo de busca não estiver focado)
-        if ((searchField == null || !searchField.isFocused()) && KEY.matches(key, scan)) {
+        if ((searchField == null || !searchField.isFocused()) && Keys.pressed(KEY, key, scan)) {
             onClose();
             return true;
         }
@@ -154,7 +154,7 @@ public class HelpScreen extends Screen {
             EditBox b = h.esp$searchBox();
             b.setValue(example);
             b.moveCursorToEnd(false);
-            b.setFocused(true);
+            h.esp$focusSearch();
             return;
         }
         try {

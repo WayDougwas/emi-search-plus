@@ -1,6 +1,8 @@
 package com.xorume.emisearchplus;
 
 import com.xorume.emisearchplus.mixin.EmiSearchWidgetAccessor;
+import com.xorume.emisearchplus.mixin.RecipeBookComponentAccessor;
+import com.xorume.emisearchplus.parse.RecipeMatcher;
 import com.xorume.emisearchplus.platform.Platform;
 import com.xorume.emisearchplus.query.Queries;
 import com.xorume.emisearchplus.ui.EmiConfigEntries;
@@ -8,6 +10,9 @@ import com.xorume.emisearchplus.ui.HelpScreen;
 import com.xorume.emisearchplus.ui.Highlighter;
 import com.xorume.emisearchplus.ui.HoverSearch;
 import com.xorume.emisearchplus.ui.RecipeSearchHolder;
+import dev.emi.emi.api.recipe.EmiRecipe;
+import dev.emi.emi.api.recipe.EmiWorldInteractionRecipe;
+import dev.emi.emi.api.stack.EmiStack;
 import dev.emi.emi.screen.ConfigScreen;
 import dev.emi.emi.screen.widget.config.GroupNameWidget;
 import dev.emi.emi.search.EmiSearch;
@@ -17,6 +22,7 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.Tuple;
+import net.minecraft.world.level.material.Fluids;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
@@ -80,11 +86,11 @@ public final class SelfTest {
         lines.add("");
 
         // Each mixin target: loading the class applies our mixins; then look for our merged handlers.
-        mixin("CompiledQueryMixin", "dev.emi.emi.search.EmiSearch$CompiledQuery", "esp$type", "esp$addQuery", "esp$extendedPlus");
+        mixin("CompiledQueryMixin", "dev.emi.emi.search.EmiSearch$CompiledQuery", "esp$tokens", "esp$type", "esp$addQuery", "esp$extendedPlus");
         mixin("EmiSearchMixin", "dev.emi.emi.search.EmiSearch", "esp$add", "esp$baked");
         mixin("SearchWorkerMixin", "dev.emi.emi.search.EmiSearch$SearchWorker", "esp$fallback", "esp$clear");
         mixin("EmiSearchWidgetMixin", "dev.emi.emi.screen.widget.EmiSearchWidget", "esp$highlight");
-        mixin("EmiScreenManagerMixin", "dev.emi.emi.screen.EmiScreenManager", "esp$click", "esp$release", "esp$key");
+        mixin("EmiScreenManagerMixin", "dev.emi.emi.screen.EmiScreenManager", "esp$click", "esp$release", "esp$scroll", "esp$key");
         mixin("RecipeScreenMixin", "dev.emi.emi.screen.RecipeScreen", "esp$shrink", "esp$shiftY", "esp$init",
                 "esp$bounds", "esp$render", "esp$key", "esp$char", "esp$click");
         mixin("ConfigScreenMixin", "dev.emi.emi.screen.ConfigScreen", "esp$remember", "esp$entries", "esp$jump");
@@ -93,6 +99,9 @@ public final class SelfTest {
                 () -> RecipeSearchHolder.class.isAssignableFrom(dev.emi.emi.screen.RecipeScreen.class));
         check("EmiSearchWidget implements EmiSearchWidgetAccessor",
                 () -> EmiSearchWidgetAccessor.class.isAssignableFrom(dev.emi.emi.screen.widget.EmiSearchWidget.class));
+
+        check("RecipeBookComponent implements RecipeBookComponentAccessor",
+                () -> RecipeBookComponentAccessor.class.isAssignableFrom(net.minecraft.client.gui.screens.recipebook.RecipeBookComponent.class));
 
         // EMI builds its search index when a world loads; on the title screen its item list is still empty,
         // so baking here is cheap and builds the (empty) index the query below needs. Runs EmiSearchMixin too.
@@ -116,6 +125,28 @@ public final class SelfTest {
             } finally {
                 Config.get().searchMode = mode;
                 if (was != Config.get().extendedPlus()) throw new AssertionError("config not restored");
+            }
+        });
+
+        // Mode "emi" keeps EMI's own parser; CompiledQueryMixin changes how it splits the text and reads each term.
+        check("\"emi\" mode: quoted tabs, exact mod, excluded items in the recipe bar", () -> {
+            String mode = Config.get().searchMode;
+            Config.get().searchMode = "emi";
+            try {
+                // fluids: items have no components until a world loads
+                EmiStack water = EmiStack.of(Fluids.WATER), lava = EmiStack.of(Fluids.LAVA);
+                expect("%\"no such tab\" finds nothing", false, new EmiSearch.CompiledQuery("%\"no such tab\"").test(water));
+                expect("~\"fluid\" water", true, new EmiSearch.CompiledQuery("~\"fluid\" water").test(water));
+                expect("@=minecraft", true, new EmiSearch.CompiledQuery("@=minecraft").test(water));
+                expect("@=mine", false, new EmiSearch.CompiledQuery("@=mine").test(water));
+                EmiRecipe r = EmiWorldInteractionRecipe.builder().leftInput(water).rightInput(lava, false).output(lava).build();
+                expect("recipe bar: water", true, new RecipeMatcher("water").test(r));
+                expect("recipe bar: -water", false, new RecipeMatcher("-water").test(r));
+                expect("recipe bar: -diamond", true, new RecipeMatcher("-diamond").test(r));
+                expect("recipe bar: diamond | water", true, new RecipeMatcher("diamond | water").test(r));
+                return true;
+            } finally {
+                Config.get().searchMode = mode;
             }
         });
 
@@ -176,6 +207,10 @@ public final class SelfTest {
             Minecraft.getInstance().setScreen(title);
             return ok;
         });
+    }
+
+    private static void expect(String what, boolean expected, boolean actual) {
+        if (expected != actual) throw new AssertionError(what + ": got " + actual);
     }
 
     private static boolean keyIs(net.minecraft.client.KeyMapping key, String name) {

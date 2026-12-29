@@ -14,12 +14,12 @@ import java.util.List;
  * seqExpr  : (' '* unary ' '*)+                 espaço = E
  * unary    : '{' orExpr '}'? | '-' unary | PREFIX token | token
  * token    : 'r'? '/' regex '/'? | '"' texto '"'? | TEXTO      '\' escapa qualquer caractere
- * receitas : clause*   clause : ('<'|'<&'|'>'|'>&'|'^'|'^&')? orExpr | '-'? '!' categoria | '-'? '?' especial
+ * receitas : grupo ('|' grupo)*   grupo : clause+ (E)   clause : ('<'|'<&'|'>'|'>&'|'^'|'^&')? orExpr | '-'? '!' categoria | '-'? '?' especial
  * Categoria: nome ou id da aba/máquina (!@mod = mod da categoria). Especiais: ?inv (dá para fazer com o inventário),
  * ?scc (todas as entradas existem no estoque do terminal do SCC).
  * $rótulo&gt;número compara números do tooltip ($"attack damage"&gt;=10).
  * </pre>
- * Prefixos: @ mod, $ tooltip, # tag, &amp; id, % aba criativa, ~ tipo de stack, = palavra inteira no nome.
+ * Prefixos: @ mod (@= exatamente este mod), $ tooltip, # tag, &amp; id, % aba criativa, ~ tipo de stack, = palavra inteira no nome.
  * Com a opção explicitAnd, só "&amp;"/"&amp;&amp;" soltos significam E e o espaço passa a fazer parte do texto.
  * Um erro de sintaxe faz o resto da query ser ignorado (e marcado em vermelho).
  */
@@ -42,7 +42,8 @@ public final class ExtPlusParser {
 
     public static final class Result {
         public Query query;
-        public final List<Clause> clauses = new ArrayList<>();
+        /** Receitas: OU de grupos; dentro de um grupo as cláusulas se combinam com E. Sem grupos vazios. */
+        public final List<List<Clause>> groups = new ArrayList<>();
         public final List<Span> spans = new ArrayList<>();
         /** Posição a partir da qual a query foi ignorada, ou -1. */
         public int errorAt = -1;
@@ -103,14 +104,21 @@ public final class ExtPlusParser {
             p.skipWs();
             p.recipeLoop();
         } catch (Bail b) {
-            p.res.clauses.clear();
-            if (p.res.errorAt > 0 && p.res.errorAt < text.length()) p.res.clauses.addAll(parseRecipes(text.substring(0, p.res.errorAt)).clauses);
+            p.res.groups.clear();
+            if (p.res.errorAt > 0 && p.res.errorAt < text.length()) p.res.groups.addAll(parseRecipes(text.substring(0, p.res.errorAt)).groups);
         }
         return p.res;
     }
 
     private void recipeLoop() {
         while (!eof()) {
+            if (peek() == '|') { // "|" antes de outra cláusula: alternativa
+                span(pos, pos + 1, SpanKind.OPERATOR, (char) 0);
+                pos++;
+                newGroup = true;
+                skipWs();
+                continue;
+            }
             Part part = Part.ANY;
             boolean all = false;
             char c = peek();
@@ -131,11 +139,33 @@ public final class ExtPlusParser {
             }
             skipWs();
             Query q = parseOr();
-            res.clauses.add(new Clause(part, all, q));
+            if (q != null) addClause(new Clause(part, all, q));
             skipWs();
-            if (!eof() && !atRecipeOp()) fail();
+            if (!eof() && peek() != '|' && !atRecipeOp()) fail();
         }
     }
+
+    private boolean newGroup = true;
+
+    private void addClause(Clause c) {
+        if (newGroup) res.groups.add(new ArrayList<>());
+        newGroup = false;
+        res.groups.get(res.groups.size() - 1).add(c);
+    }
+
+    /** O "|" na posição atual separa cláusulas de receita ("<a | >b") em vez de termos ("<a | b")? */
+    private boolean barEndsClause() {
+        if (!recipe || depth > 0) return false;
+        int save = pos;
+        pos++;
+        skipWs();
+        boolean r = atRecipeOp();
+        pos = save;
+        return r;
+    }
+
+    /** Quantos "{" estão abertos. */
+    private int depth;
 
     /** Cria a folha (ou um marcador barato no modo só-realce). */
     private Query leaf(char prefix, String text, Queries.Kind kind) {
@@ -143,7 +173,7 @@ public final class ExtPlusParser {
             if (kind == Queries.Kind.REGEX) java.util.regex.Pattern.compile(text);
             return new Queries.Const(true);
         }
-        return Queries.leaf(prefix, text, kind);
+        return Queries.leaf(exactMod ? Queries.EXACT_MOD : prefix, text, exactMod && kind == Queries.Kind.PLAIN ? Queries.Kind.QUOTED : kind);
     }
 
     private static final class Bail extends RuntimeException {
@@ -211,10 +241,10 @@ public final class ExtPlusParser {
                 fail();
             }
             span(ts, pos, SpanKind.TEXT, '?');
-            res.clauses.add(new Clause(Part.SPECIAL, false, null, text, neg));
+            addClause(new Clause(Part.SPECIAL, false, null, text, neg));
         } else {
             span(ts, pos, SpanKind.TEXT, '!');
-            if (!text.isEmpty()) res.clauses.add(new Clause(Part.CATEGORY, false, null, text, neg));
+            if (!text.isEmpty()) addClause(new Clause(Part.CATEGORY, false, null, text, neg));
         }
         // no modo explícito pode haver um "&" separando da próxima cláusula
         skipWs();
@@ -233,7 +263,7 @@ public final class ExtPlusParser {
     }
 
     private static final java.util.regex.Pattern NUMERIC_TAIL =
-            java.util.regex.Pattern.compile("(>=|<=|!=|>|<|=)\\s*-?\\d+(?:[.,]\\d+)?[kKmMgG]?(?=\\s|$|[|}&])");
+            java.util.regex.Pattern.compile("(>=|<=|!=|>|<|=)\\s*-?\\d+(?:[.,]\\d+)*[kKmMgG]?(?=\\s|$|[|}&])");
 
     private void skipWs() {
         while (!eof() && Character.isWhitespace(peek())) pos++;
@@ -248,7 +278,7 @@ public final class ExtPlusParser {
         List<Query> alts = new ArrayList<>();
         Query first = parseSeq();
         if (first != null) alts.add(first);
-        while (!eof() && peek() == '|') {
+        while (!eof() && peek() == '|' && !barEndsClause()) {
             span(pos, pos + 1, SpanKind.OPERATOR, (char) 0);
             pos++;
             skipWs();
@@ -322,7 +352,9 @@ public final class ExtPlusParser {
         if (c == '{') {
             span(pos, pos + 1, SpanKind.OPERATOR, (char) 0);
             pos++;
+            depth++;
             Query inner = parseOr();
+            depth--;
             if (!eof() && peek() == '}') {
                 span(pos, pos + 1, SpanKind.OPERATOR, (char) 0);
                 pos++;
@@ -345,8 +377,21 @@ public final class ExtPlusParser {
             pos++;
             if (eof() || Character.isWhitespace(peek()) || peek() == '|' || peek() == '}' || andAt(pos) > 0) return null;
         }
+        if (prefix == '@' && peek() == '=') { // "@=mod": exatamente este mod
+            span(pos, pos + 1, SpanKind.PREFIX, c);
+            pos++;
+            if (eof() || Character.isWhitespace(peek()) || peek() == '|' || peek() == '}') return null;
+            exactMod = true;
+            try {
+                return token(prefix);
+            } finally {
+                exactMod = false;
+            }
+        }
         return token(prefix);
     }
+
+    private boolean exactMod;
 
     private Query token(char prefix) {
         int st = pos;

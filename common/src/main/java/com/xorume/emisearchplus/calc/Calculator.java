@@ -1,5 +1,7 @@
 package com.xorume.emisearchplus.calc;
 
+import com.xorume.emisearchplus.query.NumberText;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.regex.Pattern;
@@ -7,9 +9,12 @@ import java.util.regex.Pattern;
 /**
  * Calculadora da barra de pesquisa: + - * / % ^ ( ), sufixos k (mil), m (milhão), b (bilhão), st (pilha de 64)
  * e "x" como multiplicação. Ex.: "64*9+12", "3st+5", "1.5k/8".
+ * "64k", "1k" e "3x3" sozinhos aparecem em nomes de itens: são buscas, não contas ("x" só vale com espaço: "3 x 3").
  */
 public final class Calculator {
     private static final Pattern ALLOWED = Pattern.compile("^[0-9.,+\\-*/%^()xX\\s kKmMbBsStT]+$");
+
+    private static final Pattern OPERATOR = Pattern.compile("[+*/%^()]|[\\dkKmMbB]\\s*-|[sS][tT]|\\s[xX]|[xX]\\s");
 
     private final String s;
     private int pos;
@@ -24,9 +29,9 @@ public final class Calculator {
         String t = text.trim();
         if (t.isEmpty() || !ALLOWED.matcher(t).matches()) return null;
         if (!t.matches(".*\\d.*")) return null;
-        if (!t.matches(".*([+*/%^()xX]|\\d\\s*-|[kKmMbB]|st|ST|St).*")) return null;
+        if (!OPERATOR.matcher(t).find()) return null;
         try {
-            Calculator c = new Calculator(t.replace(',', '.'));
+            Calculator c = new Calculator(t);
             double v = c.expr();
             c.ws();
             if (c.pos != c.s.length() || Double.isNaN(v) || Double.isInfinite(v)) return null;
@@ -87,15 +92,11 @@ public final class Calculator {
     }
 
     private double factor() {
-        double b = unary();
+        if (eat('-')) return -factor(); // "^" antes do sinal: -2^2 = -4
+        if (eat('+')) return factor();
+        double b = primary();
         if (eat('^')) return Math.pow(b, factor());
         return b;
-    }
-
-    private double unary() {
-        if (eat('-')) return -unary();
-        if (eat('+')) return unary();
-        return primary();
     }
 
     private double primary() {
@@ -106,9 +107,9 @@ public final class Calculator {
             if (!eat(')')) throw new IllegalStateException();
         } else {
             int st = pos;
-            while (pos < s.length() && (Character.isDigit(s.charAt(pos)) || s.charAt(pos) == '.')) pos++;
+            while (pos < s.length() && (Character.isDigit(s.charAt(pos)) || s.charAt(pos) == '.' || s.charAt(pos) == ',')) pos++;
             if (st == pos) throw new IllegalStateException();
-            v = Double.parseDouble(s.substring(st, pos));
+            v = NumberText.parse(s.substring(st, pos), false);
         }
         ws();
         if (pos < s.length()) {
