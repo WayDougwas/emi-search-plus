@@ -26,22 +26,21 @@ public final class SearchIndex {
      */
     private record Key(Object key, Object nbt) {}
 
-    /** Stack equivalente -> instância indexada pelo EMI. */
-    private static volatile Map<Object, EmiStack> canon = Map.of();
-    private static volatile net.minecraft.locale.Language englishLang;
-    /** Iniciais das palavras do nome, alinhado com {@link #initialStacks}. */
-    private static volatile String[] initials = new String[0];
-    private static volatile EmiStack[] initialStacks = new EmiStack[0];
-    /** Palavra normalizada do nome -> stacks. */
-    private static volatile Map<String, List<EmiStack>> words = Map.of();
-    /** Nome em inglês normalizado (só quando difere do nome no idioma atual). */
-    private static volatile net.minecraft.client.searchtree.SuffixArray<EmiStack> english;
-    private static volatile Map<EmiStack, String> englishNames = Map.of();
-    /** Todos os stacks indexados e seus nomes normalizados (para buscas por padrão: palavra inteira, curingas). */
-    private static volatile EmiStack[] allStacks = new EmiStack[0];
-    private static volatile String[] allNames = new String[0];
-    /** Quantos stacks indexados cada namespace (mod) tem. */
-    private static volatile Map<String, Integer> modCounts = Map.of();
+    /**
+     * Um índice completo; trocado de uma vez, para uma busca em andamento nunca ver metade do antigo e metade do novo.
+     * canon: stack equivalente -> instância indexada pelo EMI.
+     * initials: iniciais das palavras do nome, alinhado com initialStacks.
+     * words: palavra normalizada do nome -> stacks.
+     * english, englishNames: nome em inglês normalizado (só quando difere do nome no idioma atual).
+     * stacks, names: todos os stacks indexados e seus nomes normalizados (buscas por padrão: palavra inteira, curingas).
+     * modCounts: quantos stacks indexados cada namespace (mod) tem.
+     */
+    private record Index(Map<Object, EmiStack> canon, String[] initials, EmiStack[] initialStacks, Map<String, List<EmiStack>> words,
+                         net.minecraft.client.searchtree.SuffixArray<EmiStack> english, Map<EmiStack, String> englishNames,
+                         net.minecraft.locale.Language englishLang, EmiStack[] stacks, String[] names, Map<String, Integer> modCounts) {}
+
+    private static volatile Index index = new Index(Map.of(), new String[0], new EmiStack[0], Map.of(), null, Map.of(), null,
+            new EmiStack[0], new String[0], Map.of());
     /** Item -> nomes normalizados das abas criativas (preenchido sob demanda). */
     private static volatile Map<Item, Set<String>> tabs;
 
@@ -96,17 +95,9 @@ public final class SearchIndex {
                     iniS.add(s);
                 }
             }
-            canon = c;
-            allStacks = allS.toArray(new EmiStack[0]);
-            allNames = allN.toArray(new String[0]);
-            initials = ini.toArray(new String[0]);
-            initialStacks = iniS.toArray(new EmiStack[0]);
-            words = w;
-            modCounts = mc;
             if (enArr != null) enArr.generate();
-            english = enArr;
-            englishNames = enNames;
-            englishLang = en;
+            index = new Index(c, ini.toArray(new String[0]), iniS.toArray(new EmiStack[0]), w, enArr, enNames, en,
+                    allS.toArray(new EmiStack[0]), allN.toArray(new String[0]), mc);
             tabs = null;
         } catch (Throwable t) {
             EmiSearchPlus.LOG.error("EMI Search Plus: falha ao indexar", t);
@@ -115,7 +106,7 @@ public final class SearchIndex {
 
     /** Stacks cujo nome em inglês contém n; null se o índice em inglês não existe (jogo já em inglês). */
     public static Set<EmiStack> byEnglish(String n) {
-        net.minecraft.client.searchtree.SuffixArray<EmiStack> arr = english;
+        net.minecraft.client.searchtree.SuffixArray<EmiStack> arr = index.english();
         if (arr == null) return null;
         Set<EmiStack> out = Collections.newSetFromMap(new IdentityHashMap<>());
         out.addAll(arr.search(n));
@@ -123,10 +114,11 @@ public final class SearchIndex {
     }
 
     public static String englishName(EmiStack s) {
-        EmiStack c = canon.get(key(s));
-        if (c != null) return englishNames.get(c);
+        Index ix = index;
+        EmiStack c = ix.canon().get(key(s));
+        if (c != null) return ix.englishNames().get(c);
         // variante fora do índice (ex.: ferramenta gasta): resolve na hora
-        net.minecraft.locale.Language en = englishLang;
+        net.minecraft.locale.Language en = ix.englishLang();
         if (en == null) return null;
         try {
             String e = TextNorm.norm(EnglishText.of(s.getName(), en));
@@ -139,9 +131,10 @@ public final class SearchIndex {
     /** Stacks cujo nome normalizado (ou nome em inglês) casa com o padrão. */
     public static Set<EmiStack> byNamePattern(java.util.regex.Pattern p) {
         Set<EmiStack> out = Collections.newSetFromMap(new IdentityHashMap<>());
-        EmiStack[] st = allStacks;
-        String[] names = allNames;
-        Map<EmiStack, String> en = englishNames;
+        Index ix = index;
+        EmiStack[] st = ix.stacks();
+        String[] names = ix.names();
+        Map<EmiStack, String> en = ix.englishNames();
         for (int i = 0; i < st.length; i++) {
             if (p.matcher(names[i]).find()) {
                 out.add(st[i]);
@@ -154,7 +147,7 @@ public final class SearchIndex {
     }
 
     public static int modCount(String namespace) {
-        return modCounts.getOrDefault(namespace, 0);
+        return index.modCounts().getOrDefault(namespace, 0);
     }
 
     /** Chave de mapa para um stack: igual para o mesmo item com o mesmo NBT, em qualquer quantidade. */
@@ -168,14 +161,15 @@ public final class SearchIndex {
 
     /** A instância indexada equivalente, ou o próprio stack. */
     public static EmiStack canonical(EmiStack s) {
-        EmiStack c = canon.get(key(s));
+        EmiStack c = index.canon().get(key(s));
         return c == null ? s : c;
     }
 
     public static Set<EmiStack> byInitials(String prefix) {
         Set<EmiStack> out = Collections.newSetFromMap(new IdentityHashMap<>());
-        String[] ini = initials;
-        EmiStack[] st = initialStacks;
+        Index ix = index;
+        String[] ini = ix.initials();
+        EmiStack[] st = ix.initialStacks();
         for (int i = 0; i < ini.length; i++) {
             if (ini[i].startsWith(prefix)) out.add(st[i]);
         }
@@ -185,7 +179,7 @@ public final class SearchIndex {
     public static Set<EmiStack> fuzzy(String token) {
         Set<EmiStack> out = Collections.newSetFromMap(new IdentityHashMap<>());
         int max = token.length() >= 8 ? 2 : 1;
-        for (Map.Entry<String, List<EmiStack>> e : words.entrySet()) {
+        for (Map.Entry<String, List<EmiStack>> e : index.words().entrySet()) {
             String w = e.getKey();
             boolean hit = osa(w, token, max) <= max;
             // palavra maior cujo começo bate com erro, ex.: "chestplte" ~ "chestplate" (só termos de 5+ letras)

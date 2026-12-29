@@ -33,6 +33,7 @@ public class CompiledQueryMixin {
     @Redirect(method = "<init>", at = @At(value = "INVOKE",
             target = "Ljava/util/regex/Pattern;matcher(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;"))
     private Matcher esp$tokens(Pattern tokens, CharSequence query) {
+        Queries.SKIP_EMI.set(!Queries.ONLY_EMI.get() && (Config.get().extendedPlus() || Queries.ready(query) != null));
         return Queries.EMI_TOKENS.matcher(query);
     }
 
@@ -47,17 +48,32 @@ public class CompiledQueryMixin {
     @Redirect(method = "<init>", at = @At(value = "INVOKE",
             target = "Ldev/emi/emi/search/EmiSearch$CompiledQuery;addQuery(Ljava/lang/String;ZLjava/util/List;Ljava/util/function/Function;Ljava/util/function/Function;)V"))
     private void esp$addQuery(String s, boolean negated, List<Query> out, Function<String, Query> normal, Function<String, Query> regex) {
+        if (Queries.SKIP_EMI.get()) return;
         Queries.emiAddQuery(s, negated, out, normal, regex, Queries.EMI_TYPE.get() == QueryType.DEFAULT);
     }
 
     @Inject(method = "<init>", at = @At("RETURN"))
     private void esp$extendedPlus(String query, CallbackInfo ci) {
+        Queries.SKIP_EMI.set(false);
+        if (Queries.ONLY_EMI.get()) return;
+        Queries.Ready ready = Queries.ready(query);
+        if (ready != null) {
+            Queries.READY.remove();
+            this.fullQuery = ready.query();
+            return;
+        }
         if (!Config.get().extendedPlus()) return;
         try {
             Query q = ExtPlusParser.parseItems(query).query;
             this.fullQuery = q == null ? null : new Queries.Safe(q);
         } catch (Throwable t) {
             EmiSearchPlus.LOG.error("EMI Search Plus: erro ao interpretar '{}'", query, t);
+            Queries.ONLY_EMI.set(true);
+            try {
+                this.fullQuery = new EmiSearch.CompiledQuery(query).fullQuery;
+            } finally {
+                Queries.ONLY_EMI.set(false);
+            }
         }
     }
 }

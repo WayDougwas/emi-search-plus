@@ -7,9 +7,12 @@ import dev.emi.emi.search.Query;
 import dev.emi.emi.search.TooltipQuery;
 import net.minecraft.network.chat.Component;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -37,13 +40,48 @@ public final class NumericTooltipQuery extends Query {
         this.op = op;
         this.value = value;
         // candidatos: stacks indexados cujo tooltip contém o rótulo (conjunto do próprio EMI)
-        TooltipQuery pre = new TooltipQuery(label);
+        indexed(label).forEach((s, numbers) -> {
+            if (compareAny(numbers)) valid.add(s);
+        });
+    }
+
+    /** Números lidos do índice atual (baked), por rótulo; só os últimos rótulos. Montar tooltips é a parte cara da busca. */
+    private record Cache(Set<EmiStack> baked, Map<String, Map<EmiStack, double[]>> byLabel) {}
+
+    private static final int CACHED_LABELS = 8;
+    private static Cache cache;
+
+    private static Map<EmiStack, double[]> indexed(String label) {
         Set<EmiStack> baked = EmiSearch.bakedStacks;
-        if (baked != null) {
-            for (EmiStack s : baked) {
-                if (pre.matches(s) && test(s)) valid.add(s);
+        if (baked == null) return Map.of();
+        synchronized (NumericTooltipQuery.class) {
+            if (cache != null && cache.baked() == baked) {
+                Map<EmiStack, double[]> known = cache.byLabel().get(label);
+                if (known != null) return known;
             }
         }
+        // fora do lock: os tooltips são código de outros mods
+        TooltipQuery pre = new TooltipQuery(label);
+        Map<EmiStack, double[]> found = new IdentityHashMap<>();
+        for (EmiStack s : baked) {
+            if (!pre.matches(s)) continue;
+            double[] n = numbers(s, label);
+            if (n.length > 0) found.put(s, n);
+        }
+        synchronized (NumericTooltipQuery.class) {
+            if (baked == EmiSearch.bakedStacks) {
+                if (cache == null || cache.baked() != baked) {
+                    cache = new Cache(baked, new LinkedHashMap<>(16, 0.75f, true) {
+                        @Override
+                        protected boolean removeEldestEntry(Map.Entry<String, Map<EmiStack, double[]>> e) {
+                            return size() > CACHED_LABELS;
+                        }
+                    });
+                }
+                cache.byLabel().put(label, found);
+            }
+        }
+        return found;
     }
 
     /** null se o texto não for uma comparação. */
@@ -71,12 +109,14 @@ public final class NumericTooltipQuery extends Query {
         };
     }
 
-    private boolean test(EmiStack s) {
+    /** O número de cada linha do tooltip que contém o rótulo. */
+    private static double[] numbers(EmiStack s, String label) {
+        double[] out = new double[0];
         List<Component> lines;
         try {
             lines = s.getTooltipText();
         } catch (Throwable t) {
-            return false;
+            return out;
         }
         for (Component c : lines) {
             String raw = c.getString();
@@ -87,8 +127,16 @@ public final class NumericTooltipQuery extends Query {
             String src = raw.length() == line.length() ? raw : line;
             Double n = firstNumber(src, at + label.length());
             if (n == null) n = firstNumber(src, 0);
-            if (n != null && compare(n)) return true;
+            if (n != null) {
+                out = Arrays.copyOf(out, out.length + 1);
+                out[out.length - 1] = n;
+            }
         }
+        return out;
+    }
+
+    private boolean compareAny(double[] numbers) {
+        for (double n : numbers) if (compare(n)) return true;
         return false;
     }
 
@@ -122,6 +170,6 @@ public final class NumericTooltipQuery extends Query {
 
     @Override
     public boolean matchesUnbaked(EmiStack s) {
-        return test(s);
+        return compareAny(numbers(s, label));
     }
 }

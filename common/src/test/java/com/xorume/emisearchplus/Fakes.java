@@ -21,6 +21,9 @@ import java.util.Set;
 
 /** EMI stacks and recipes for tests that run without a game. */
 public final class Fakes {
+    /** How many tooltips were built, and how many stacks were looked up. */
+    public static int tooltipReads, keyReads;
+
     private Fakes() {}
 
     /** Loads the vanilla registries and gives EMI an empty tooltip index. */
@@ -78,10 +81,10 @@ public final class Fakes {
         @Override public EmiStack copy() { return new Stack(id, name, nbt, tooltip); }
         @Override public boolean isEmpty() { return false; }
         @Override public CompoundTag getNbt() { return nbt; }
-        @Override public Object getKey() { return id; }
+        @Override public Object getKey() { keyReads++; return id; }
         @Override public ResourceLocation getId() { return new ResourceLocation(id); }
         @Override public Component getName() { return Component.literal(name); }
-        @Override public List<Component> getTooltipText() { return List.of(getName(), Component.literal(tooltip)); }
+        @Override public List<Component> getTooltipText() { tooltipReads++; return List.of(getName(), Component.literal(tooltip)); }
         @Override public void render(net.minecraft.client.gui.GuiGraphics g, int x, int y, float delta, int flags) {}
     }
 
