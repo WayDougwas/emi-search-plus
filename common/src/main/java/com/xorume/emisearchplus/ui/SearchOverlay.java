@@ -21,7 +21,7 @@ import java.util.Objects;
 public final class SearchOverlay {
     private static final int ROW = 11;
 
-    private record Active(EditBox box, List<String> history, List<String> pins) {}
+    private record Active(EditBox box, List<String> history, List<String> pins, boolean recipe) {}
 
     private static EditBox lastBox;
     private static String lastText;
@@ -41,12 +41,12 @@ public final class SearchOverlay {
         if (screen == null) return null;
         if (screen instanceof RecipeSearchHolder h) {
             EditBox b = h.esp$searchBox();
-            if (b != null && b.isFocused()) return new Active(b, RecipeSearchHolder.HISTORY, HistoryStore.RECIPE_PINNED);
+            if (b != null && b.isFocused()) return new Active(b, RecipeSearchHolder.HISTORY, HistoryStore.RECIPE_PINNED, true);
         }
         try {
             EmiSearchWidget w = mainWidget(screen);
             if (w != null && w.isFocused()) {
-                return new Active(w, ((EmiSearchWidgetAccessor) (Object) w).esp$getSearchHistory(), HistoryStore.MAIN_PINNED);
+                return new Active(w, ((EmiSearchWidgetAccessor) (Object) w).esp$getSearchHistory(), HistoryStore.MAIN_PINNED, false);
             }
         } catch (Throwable ignored) {
         }
@@ -87,7 +87,7 @@ public final class SearchOverlay {
         navigated = false;
         if (!Objects.equals(dismissedFor, text)) dismissedFor = null;
         suggestions = Config.get().autocomplete && Calculator.tryEval(text) == null
-                ? Autocomplete.compute(text, cursor, a.history(), a.pins()) : List.of();
+                ? Autocomplete.compute(text, cursor, a.history(), a.pins(), Config.get().suggestNames(a.recipe())) : List.of();
         scroll.reset(suggestions.size());
         listW = 0;
     }
@@ -128,6 +128,11 @@ public final class SearchOverlay {
             int roomBelow = (screenH - under - 2) / ROW, roomAbove = (box.getY() - 3) / ROW;
             int rows = Math.min(Math.max(1, Config.get().maxSuggestions), suggestions.size());
             boolean below = rows <= roomBelow || (rows > roomAbove && roomBelow >= roomAbove);
+            if (a.recipe() && suggestions.get(0).itemName()) {
+                // aparece a cada palavra digitada: não pode tapar as receitas que a busca está filtrando
+                below = below || roomBelow >= 3;
+                if (!below) rows = Math.min(rows, 3);
+            }
             scroll.setVisible(Math.min(rows, below ? roomBelow : roomAbove));
             rows = scroll.rows();
             int first = scroll.offset();

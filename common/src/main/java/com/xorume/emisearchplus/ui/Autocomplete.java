@@ -1,5 +1,6 @@
 package com.xorume.emisearchplus.ui;
 
+import com.xorume.emisearchplus.Config;
 import com.xorume.emisearchplus.TextNorm;
 import com.xorume.emisearchplus.query.SearchIndex;
 import net.minecraft.core.Registry;
@@ -19,9 +20,10 @@ import java.util.TreeSet;
 public final class Autocomplete {
     /** display: texto mostrado; insert: o que entra no lugar de [start, end). */
     /** history: a entrada de histórico/fixada que esta sugestão representa (para fixar com clique direito), ou null. */
-    public record Suggestion(String display, String hint, String insert, int start, int end, String history) {
+    /** itemName: sugestão de nome de item, que aparece sem prefixo. */
+    public record Suggestion(String display, String hint, String insert, int start, int end, String history, boolean itemName) {
         public Suggestion(String display, String hint, String insert, int start, int end) {
-            this(display, hint, insert, start, end, null);
+            this(display, hint, insert, start, end, null, false);
         }
     }
 
@@ -33,6 +35,7 @@ public final class Autocomplete {
     }
 
     private static List<Cand> mods, tags, ids, tabs;
+    private static List<SearchIndex.Name> itemNames;
 
     private Autocomplete() {}
 
@@ -42,19 +45,24 @@ public final class Autocomplete {
 
     /** Todas as sugestões, na ordem em que aparecem; quem mostra decide quantas cabem. */
     public static List<Suggestion> compute(String text, int cursor, List<String> history, List<String> pins) {
+        return compute(text, cursor, history, pins, false);
+    }
+
+    /** names: sem prefixo, sugere nomes de itens. */
+    public static List<Suggestion> compute(String text, int cursor, List<String> history, List<String> pins, boolean names) {
         List<Suggestion> out = new ArrayList<>();
         if (text.isBlank()) {
             Set<String> seen = new LinkedHashSet<>();
             if (pins != null) {
                 for (String h : pins) {
                     if (h == null || h.isBlank() || !seen.add(h)) continue;
-                    out.add(new Suggestion("★ " + h, "", h, 0, text.length(), h));
+                    out.add(new Suggestion("★ " + h, "", h, 0, text.length(), h, false));
                 }
             }
             if (history != null) {
                 for (String h : history) {
                     if (h == null || h.isBlank() || !seen.add(h)) continue;
-                    out.add(new Suggestion(h, "", h, 0, text.length(), h));
+                    out.add(new Suggestion(h, "", h, 0, text.length(), h, false));
                 }
             }
             return out;
@@ -92,7 +100,10 @@ public final class Autocomplete {
             p = '&';
             partial = tok.substring(off);
         }
-        if ("@#&%".indexOf(p) < 0) return out;
+        if ("@#&%".indexOf(p) < 0) {
+            if (names) names(out, text, start, off, cursor, end);
+            return out;
+        }
         boolean exact = p == '@' && partial.startsWith("="); // "@=mod"
         if (exact) partial = partial.substring(1);
         if (partial.startsWith("\"")) partial = partial.substring(1);
@@ -105,7 +116,10 @@ public final class Autocomplete {
             default -> tabs();
         };
         List<Cand> hits = new ArrayList<>();
-        for (Cand c : pool) if (c.key.contains(np)) hits.add(c);
+        boolean skipEmpty = p == '@' && Config.get().hideEmptyMods && SearchIndex.hasModCounts();
+        for (Cand c : pool) {
+            if (c.key.contains(np) && !(skipEmpty && SearchIndex.modCount(c.value) == 0)) hits.add(c);
+        }
         hits.sort(Comparator.<Cand>comparingInt(c -> rank(c, np)).thenComparingInt(c -> c.value.length()).thenComparing(c -> c.value));
         String prefix = exact ? "@=" : String.valueOf(p);
         for (Cand c : hits) {
@@ -119,6 +133,72 @@ public final class Autocomplete {
             out.add(new Suggestion(prefix + c.value, c.hint, prefix + ins, start + off, end));
         }
         return out;
+    }
+
+    /**
+     * Nomes de itens para o texto sem prefixo antes do cursor. Um nome pode ter várias palavras: tenta primeiro
+     * todas as palavras simples seguidas ("iron in"), depois cada vez menos, até só a última.
+     * off: quantos sinais ("-", "<", ">", "^") há no começo do termo; eles ficam como estão.
+     */
+    private static void names(List<Suggestion> out, String text, int start, int off, int cursor, int end) {
+        int from = start + off;
+        if (text.charAt(from) == '"') {
+            String partial = text.substring(from + 1, cursor);
+            if (partial.indexOf('"') < 0) names(out, partial, text, from, end); // aspas já fechadas: termo pronto
+            return;
+        }
+        if (!plain(text.substring(from, cursor))) return;
+        List<Integer> starts = new ArrayList<>();
+        starts.add(from);
+        int st = start;
+        while (off == 0 && starts.size() < 6) {
+            int e = st;
+            while (e > 0 && Character.isWhitespace(text.charAt(e - 1))) e--;
+            if (e == st || e == 0) break;
+            st = e;
+            while (st > 0 && !boundary(text.charAt(st - 1))) st--;
+            while (st + off < e && "-<>^".indexOf(text.charAt(st + off)) >= 0) off++;
+            if (!plain(text.substring(st + off, e))) break;
+            starts.add(st + off);
+        }
+        for (int i = starts.size() - 1; i >= 0; i--) {
+            if (names(out, text.substring(starts.get(i), cursor), text, starts.get(i), end)) return;
+        }
+    }
+
+    /** Uma palavra comum, sem prefixo, curinga nem outro sinal da sintaxe? */
+    private static boolean plain(String word) {
+        if (word.isEmpty() || !Character.isLetterOrDigit(word.charAt(0)) || word.startsWith("r/")) return false;
+        for (int i = 0; i < word.length(); i++) if ("\"\\*<>^&=".indexOf(word.charAt(i)) >= 0) return false;
+        return true;
+    }
+
+    /** @return true se algum nome contém partial (mesmo que ele já esteja escrito por inteiro). */
+    private static boolean names(List<Suggestion> out, String partial, String text, int from, int end) {
+        String np = TextNorm.norm(partial.strip().replaceAll("\\s+", " "));
+        if (np.length() < 2) return false;
+        if (itemNames == null || itemNames.isEmpty()) itemNames = SearchIndex.names();
+        List<SearchIndex.Name> hits = new ArrayList<>();
+        for (SearchIndex.Name n : itemNames) {
+            if (n.norm().contains(np) || (n.english() != null && n.english().contains(np))) hits.add(n);
+        }
+        hits.sort(Comparator.<SearchIndex.Name>comparingInt(n -> Math.min(rank(n.norm(), np), n.english() == null ? 3 : rank(n.english(), np)))
+                .thenComparingInt(n -> n.label().length()).thenComparing(SearchIndex.Name::label));
+        String typed = TextNorm.norm(text.substring(from, end));
+        for (SearchIndex.Name n : hits) {
+            String ins = n.label().chars().allMatch(Character::isLetterOrDigit) ? n.label()
+                    : "\"" + n.label().replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+            if (TextNorm.norm(ins).equals(typed)) continue;
+            // achado pelo nome em inglês: mostra qual é
+            out.add(new Suggestion(n.label(), n.norm().contains(np) ? "" : n.english(), ins, from, end, null, true));
+        }
+        return !hits.isEmpty();
+    }
+
+    /** 0: começa com o texto; 1: uma palavra dele começa; 2: no meio de uma palavra; 3: não contém. */
+    private static int rank(String name, String np) {
+        if (name.startsWith(np)) return 0;
+        return name.contains(" " + np) ? 1 : name.contains(np) ? 2 : 3;
     }
 
     private static int rank(Cand c, String np) {
@@ -197,10 +277,11 @@ public final class Autocomplete {
         return tabs;
     }
 
-    /** Tags/abas mudam ao entrar num mundo. */
+    /** Tags, abas e nomes mudam ao entrar num mundo. */
     public static void invalidate() {
         tags = null;
         tabs = null;
         mods = null;
+        itemNames = null;
     }
 }

@@ -33,14 +33,15 @@ public final class SearchIndex {
      * words: palavra normalizada do nome -> stacks.
      * english, englishNames: nome em inglês normalizado (só quando difere do nome no idioma atual).
      * stacks, names: todos os stacks indexados e seus nomes normalizados (buscas por padrão: palavra inteira, curingas).
+     * labels: os mesmos nomes como aparecem no jogo, alinhados com names.
      * modCounts: quantos stacks indexados cada namespace (mod) tem.
      */
     private record Index(Map<Object, EmiStack> canon, String[] initials, EmiStack[] initialStacks, Map<String, List<EmiStack>> words,
                          net.minecraft.client.searchtree.SuffixArray<EmiStack> english, Map<EmiStack, String> englishNames,
-                         net.minecraft.locale.Language englishLang, EmiStack[] stacks, String[] names, Map<String, Integer> modCounts) {}
+                         net.minecraft.locale.Language englishLang, EmiStack[] stacks, String[] names, String[] labels, Map<String, Integer> modCounts) {}
 
     private static volatile Index index = new Index(Map.of(), new String[0], new EmiStack[0], Map.of(), null, Map.of(), null,
-            new EmiStack[0], new String[0], Map.of());
+            new EmiStack[0], new String[0], new String[0], Map.of());
     /** Item -> nomes normalizados das abas criativas (preenchido sob demanda). */
     private static volatile Map<Item, Set<String>> tabs;
 
@@ -60,20 +61,23 @@ public final class SearchIndex {
             Map<EmiStack, String> enNames = new IdentityHashMap<>();
             List<EmiStack> allS = new ArrayList<>(baked.size());
             List<String> allN = new ArrayList<>(baked.size());
+            List<String> allL = new ArrayList<>(baked.size());
             for (EmiStack s : baked) {
                 c.putIfAbsent(key(s), s);
                 try {
                     if (s.getId() != null) mc.merge(s.getId().getNamespace(), 1, Integer::sum);
                 } catch (Throwable ignored) {
                 }
-                String name;
+                String label, name;
                 try {
-                    name = TextNorm.norm(s.getName().getString());
+                    label = s.getName().getString();
+                    name = TextNorm.norm(label);
                 } catch (Throwable t) {
                     continue;
                 }
                 allS.add(s);
                 allN.add(name);
+                allL.add(label);
                 if (en != null) {
                     try {
                         String e = TextNorm.norm(EnglishText.of(s.getName(), en));
@@ -97,7 +101,7 @@ public final class SearchIndex {
             }
             if (enArr != null) enArr.generate();
             index = new Index(c, ini.toArray(new String[0]), iniS.toArray(new EmiStack[0]), w, enArr, enNames, en,
-                    allS.toArray(new EmiStack[0]), allN.toArray(new String[0]), mc);
+                    allS.toArray(new EmiStack[0]), allN.toArray(new String[0]), allL.toArray(new String[0]), mc);
             tabs = null;
         } catch (Throwable t) {
             EmiSearchPlus.LOG.error("EMI Search Plus: falha ao indexar", t);
@@ -146,8 +150,28 @@ public final class SearchIndex {
         return out;
     }
 
+    /** label: nome no jogo; norm: o mesmo, normalizado; english: nome em inglês normalizado, ou null se for igual. */
+    public record Name(String label, String norm, String english) {}
+
+    /** Os nomes de todos os stacks indexados, sem repetir. */
+    public static List<Name> names() {
+        Index ix = index;
+        Set<String> seen = new HashSet<>(ix.names().length * 2);
+        List<Name> out = new ArrayList<>();
+        for (int i = 0; i < ix.names().length; i++) {
+            String n = ix.names()[i];
+            if (!n.isBlank() && seen.add(n)) out.add(new Name(ix.labels()[i], n, ix.englishNames().get(ix.stacks()[i])));
+        }
+        return out;
+    }
+
     public static int modCount(String namespace) {
         return index.modCounts().getOrDefault(namespace, 0);
+    }
+
+    /** Falso enquanto o EMI ainda não indexou nada: aí modCount é 0 para todos os mods. */
+    public static boolean hasModCounts() {
+        return !index.modCounts().isEmpty();
     }
 
     /** Chave de mapa para um stack: igual para o mesmo item com os mesmos componentes, em qualquer quantidade. */
