@@ -93,7 +93,10 @@ tasks.named('assemble') { dependsOn shadowJar }
 // CurseForge upload with Mod Publish Plugin: ./gradlew publishMods -Pmc=<version> (see README "Publishing a release").
 // Without CURSEFORGE_TOKEN it is a dry run: nothing is sent, the file and its metadata go to build/publishMods/.
 publishMods {
-    file = shadowJar.archiveFile
+    // -PreleaseJar=<path from the project root>: upload that finished jar instead of building one (release.yml)
+    def releaseJar = providers.gradleProperty('releaseJar').getOrNull()
+    if (releaseJar != null) file = rootProject.layout.projectDirectory.file(releaseJar)
+    else file = shadowJar.archiveFile
     displayName = "EMIS+ ${rootProject.mod_version} (NeoForge ${rootProject.minecraft_version})"
     version = project.version.toString()
     changelog = rootProject.file('CHANGELOG.md').getText('UTF-8')
