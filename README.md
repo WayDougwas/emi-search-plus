@@ -92,9 +92,11 @@ One-time setup, in the GitHub repository under **Settings > Secrets and variable
 | Secret | `CURSEFORGE_TOKEN` | an API token from <https://legacy.curseforge.com/account/api-tokens> |
 | Variable | `CURSEFORGE_PROJECT_ID` | the project id from the "About Project" box on the CurseForge page |
 
-Without `CURSEFORGE_PROJECT_ID`, the GitHub release is still made and the CurseForge upload is skipped.
+Without `CURSEFORGE_PROJECT_ID`, the GitHub release is still made and the CurseForge upload is skipped. If the variable is set but the token is missing, the upload fails instead of being skipped.
 
-Before releasing, set `mod_version` in `gradle.properties` and put the release notes in `CHANGELOG.md`. Its first heading must contain the version, or the release stops before publishing anything. A version with `beta` or `alpha` in it is uploaded as a Beta or Alpha file.
+**If a CurseForge upload fails**, fix the cause and use **Re-run failed jobs** on that run. Each file has its own job, so only the missing ones are sent, from the jars already built. If it failed with a timeout, first check on CurseForge that the file did not arrive. Do not start a new run: the version is already released on GitHub, so it stops.
+
+Before releasing, set `mod_version` in `gradle.properties` and put the release notes in `CHANGELOG.md`. Its first heading must contain the version, or the release stops before publishing anything. A version with `beta` or `alpha` in it is uploaded as a Beta or Alpha file, and is a pre-release on GitHub.
 
 Uploads use [Mod Publish Plugin](https://modmuss50.github.io/mod-publish-plugin/), set up in `fabric/build.gradle` and `forge/build.gradle`. To check what would be uploaded without sending anything, run it without `CURSEFORGE_TOKEN`. It then only does a dry run and prints the file, name and dependencies:
 

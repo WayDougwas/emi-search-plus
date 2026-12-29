@@ -1,8 +1,11 @@
 name: Release
 
 # Manual only: Actions > Release > Run workflow, and pick the branch. Pushing a tag starts nothing.
-# Builds every Minecraft version in versions/ (Fabric + its other loader), then publishes mod_version
-# (gradle.properties) as a GitHub release with all the jars, and uploads the same jars to CurseForge.
+# Three steps, each a job of its own:
+#   build       every Minecraft version in versions/, for every loader in enabled_platforms (read-only access)
+#   github      mod_version (gradle.properties) as a GitHub release with all the jars; alpha/beta = pre-release
+#   curseforge  the same jars, one job per file
+# If an upload fails, use "Re-run failed jobs" on the run: it sends only the missing files, from the jars already built.
 # The tag it creates, on the commit it built:
 #   v<mod_version>+<mc>      when versions/ has one Minecraft version (v1.7.0+1.20.1)
 #   v<mod_version>+<branch>  when it has several (v2.0.1+26.x)
@@ -12,14 +15,18 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+      files: ${{ steps.jars.outputs.files }}
     steps:
       - uses: actions/checkout@v4
 
@@ -36,7 +43,8 @@ jobs:
           VERSIONS=$(ls versions/*.properties | xargs -n1 basename | sed 's/\.properties$//' | sort -V | xargs)
           if [ "$(echo "${VERSIONS}" | wc -w)" = 1 ]; then SUFFIX="${VERSIONS}"; else SUFFIX="${GITHUB_REF_NAME}"; fi
           TAG="v${VERSION}+${SUFFIX}"
-          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null; then
+          FOUND=$(git ls-remote --tags origin "refs/tags/${TAG}")
+          if [ -n "${FOUND}" ]; then
             echo "::error::${TAG} is already released. Raise mod_version in gradle.properties first."
             exit 1
           fi
@@ -54,7 +62,11 @@ jobs:
             exit 1
           fi
           echo "Releasing ${TAG} for Minecraft ${VERSIONS}"
+          # The same rule as "type" in each loader's build.gradle
+          case "${VERSION}" in *alpha*|*beta*) PRERELEASE=true ;; *) PRERELEASE=false ;; esac
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
           echo "versions=${VERSIONS}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v4
@@ -69,37 +81,99 @@ jobs:
 
       # All versions build before anything is published, so a broken one stops the whole release.
       - name: Build (Minecraft ${{ steps.tag.outputs.versions }})
+        id: jars
         env:
+          VERSION: ${{ steps.tag.outputs.version }}
           VERSIONS: ${{ steps.tag.outputs.versions }}
         run: |
           chmod +x gradlew
           mkdir -p dist
+          LOADERS=$(grep '^enabled_platforms=' gradle.properties | cut -d= -f2 | tr -d ' \r' | tr ',' ' ')
+          FILES='[]'
           for mc in ${VERSIONS}; do
             ./gradlew clean build -Pmc="${mc}" --no-daemon
-            # Only the finished jars (emi-search-plus-<version>+<mc>-<loader>.jar), not the "-dev" ones
-            cp */build/libs/emi-search-plus-[0-9]*.jar dist/
+            for loader in ${LOADERS}; do
+              # Only the finished jar, not the "-dev" ones. Stops here if a loader did not produce it.
+              jar="emi-search-plus-${VERSION}+${mc}-${loader}.jar"
+              cp "${loader}/build/libs/${jar}" dist/
+              FILES=$(jq -c --arg mc "${mc}" --arg loader "${loader}" --arg jar "${jar}" '. + [{mc: $mc, loader: $loader, jar: $jar}]' <<< "${FILES}")
+            done
           done
           ls -l dist
+          echo "files=${FILES}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-jars
+          path: dist/*.jar
+          if-no-files-found: error
+
+  # The only job that can write to the repository. It runs no project code.
+  github:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-jars
+          path: dist
 
       # This also creates the tag, on the commit that was built.
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.tag.outputs.tag }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
         run: |
           gh release create "${TAG}" dist/*.jar \
             --target "${GITHUB_SHA}" \
             --title "EMI Search Plus (EMIS+) ${TAG#v}" \
+            --prerelease="${PRERELEASE}" \
             --generate-notes
 
-      # One CurseForge file per Minecraft version and loader (Mod Publish Plugin, see each loader's build.gradle).
+  # One CurseForge file per Minecraft version and loader (Mod Publish Plugin, see each loader's build.gradle).
+  # One job each, so re-running the failed ones never uploads a file twice.
+  curseforge:
+    needs: [build, github]
+    if: vars.CURSEFORGE_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.files) }}
+    name: curseforge (${{ matrix.mc }}, ${{ matrix.loader }})
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # 17 is the mod's toolchain; Gradle itself runs on 21 (Architectury Loom needs it). The last one is the default.
+          java-version: |
+            17
+            21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-jars
+          path: dist
+
       - name: Upload to CurseForge
-        if: vars.CURSEFORGE_PROJECT_ID != ''
         env:
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
           CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
-          VERSIONS: ${{ steps.tag.outputs.versions }}
+          MC: ${{ matrix.mc }}
+          LOADER: ${{ matrix.loader }}
+          JAR: ${{ matrix.jar }}
         run: |
-          for mc in ${VERSIONS}; do
-            ./gradlew publishMods -Pmc="${mc}" --no-daemon
-          done
+          if [ -z "${CURSEFORGE_TOKEN}" ]; then
+            echo "::error::The secret CURSEFORGE_TOKEN is missing, so nothing would be uploaded. Add it, then re-run the failed jobs."
+            exit 1
+          fi
+          chmod +x gradlew
+          ./gradlew ":${LOADER}:publishMods" -Pmc="${MC}" -PreleaseJar="dist/${JAR}" --no-daemon
