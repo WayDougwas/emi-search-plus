@@ -12,7 +12,7 @@
 - **Recipe search bar**: `<inputs`, `>outputs`, `^catalysts`, `!category`, `?inv`. Matching slots are highlighted.
 - **More prefixes**: `&id`, `%tab`, `~type`, `=whole word`, `$tooltip>number`, and `*` wildcards.
 - **Smarter matching**: ignores accents, also searches English names, understands initials, and tolerates typos.
-- **Quality of life**: autocomplete, pinned history, result counter, a "search by" menu for the hovered item, a calculator, and an in-game help screen (F1).
+- **Quality of life**: autocomplete for mods, tags, ids, tabs and item names, scrollable and pinned history, result counter, a "search by" menu for the hovered item, a calculator, and an in-game help screen (F1).
 - **Configurable** from EMI's own config screen.
 
 ## Quick reference
@@ -89,7 +89,7 @@ GitHub Actions builds every version on every push. Releases are started by hand,
 
 ## Publishing a release
 
-Releases are started by hand only: **Actions > Release > Run workflow**, on the branch (`.github/workflows/release.yml`; the **Build** workflow only builds every push and pull request and keeps the jars as run artifacts). It creates the tag `v<mod_version>+<branch>` (for example `v2.0.1+26.x`: this branch ships several Minecraft versions in one release) on the commit it built, and stops if that tag already exists. Pushing a tag yourself starts nothing.
+Releases are started by hand only: **Actions > Release > Run workflow**, on the branch (`.github/workflows/release.yml`; the **Build** workflow only builds every push and pull request and keeps the jars as run artifacts). It creates the tag `v<mod_version>+<branch>` (for example `v2.1.0+26.x`: this branch ships several Minecraft versions in one release) on the commit it built, and stops if that tag already exists. Pushing a tag yourself starts nothing.
 
 The release builds every version, creates a GitHub release with the six jars, and uploads them to CurseForge with `./gradlew publishMods`, one file per Minecraft version and loader. Each file is tagged with its Minecraft version, loader, Java 25 and Client, and is linked to SEMI (required). The Fabric files are also linked to Fabric API (required) and Mod Menu (optional).
 
