@@ -4,7 +4,7 @@
 
 <p align="center">A client-side add-on for <a href="https://github.com/emilyploszaj/emi">EMI</a> that turns its search bar into a real query language and adds a search bar to the recipe screen.<br>Minecraft 1.21.1 · Fabric &amp; NeoForge · EMI 1.1.24+</p>
 
----
+[![Download on CurseForge](https://imgur.com/wIslPUC.png)](https://www.curseforge.com/minecraft/mc-mods/emisp) [![Download on Modrinth](https://imgur.com/nDUrOfm.png)](https://modrinth.com/mod/emisp)
 
 ## Features
 
