@@ -62,7 +62,7 @@ public abstract class RecipeScreenMixin extends Screen implements RecipeSearchHo
     @Unique private volatile int esp$gen;
     @Unique private List<Pair<Integer, Style>> esp$styles = List.of();
     /** Matcher (main thread) usado para destacar os slots que bateram. */
-    @Unique private com.xorume.emisearchplus.parse.RecipeMatcher esp$highlight;
+    @Unique private com.xorume.emisearchplus.ui.SlotHighlights esp$highlight;
 
     protected RecipeScreenMixin(Component title) {
         super(title);
@@ -147,7 +147,7 @@ public abstract class RecipeScreenMixin extends Screen implements RecipeSearchHo
         Map<EmiRecipeCategory, List<EmiRecipe>> all = esp$all;
         if (all == null) return;
         if (text.isBlank()) {
-            esp$apply(null, gen);
+            esp$apply(null, null, gen);
             return;
         }
         com.xorume.emisearchplus.parse.RecipeMatcher.Context ctx = com.xorume.emisearchplus.parse.RecipeMatcher.Context.EMPTY;
@@ -160,21 +160,17 @@ public abstract class RecipeScreenMixin extends Screen implements RecipeSearchHo
         com.xorume.emisearchplus.parse.RecipeMatcher.Context fctx = ctx;
         RecipeFilter.schedule(() -> {
             if (gen != esp$gen) return;
-            Map<EmiRecipeCategory, List<EmiRecipe>> res = RecipeFilter.filter(all, text, fctx, () -> gen != esp$gen);
+            RecipeFilter.Result res = RecipeFilter.filter(all, text, fctx, () -> gen != esp$gen);
             if (res == null) return;
-            Minecraft.getInstance().execute(() -> esp$apply(res, gen));
+            Minecraft.getInstance().execute(() -> esp$apply(res.recipes(), res.matcher(), gen));
         });
     }
 
     @Unique
-    private void esp$apply(Map<EmiRecipeCategory, List<EmiRecipe>> res, int gen) {
+    private void esp$apply(Map<EmiRecipeCategory, List<EmiRecipe>> res, com.xorume.emisearchplus.parse.RecipeMatcher matcher, int gen) {
         if (gen != esp$gen || esp$all == null) return;
-        try {
-            esp$highlight = res == null || !Config.get().highlightMatches ? null
-                    : new com.xorume.emisearchplus.parse.RecipeMatcher(esp$text);
-        } catch (Throwable t) {
-            esp$highlight = null;
-        }
+        esp$highlight = matcher == null || !Config.get().highlightMatches ? null
+                : new com.xorume.emisearchplus.ui.SlotHighlights(matcher);
         Map<EmiRecipeCategory, List<EmiRecipe>> target;
         if (res == null) {
             target = esp$all;
@@ -251,12 +247,12 @@ public abstract class RecipeScreenMixin extends Screen implements RecipeSearchHo
         b.setY(y + backgroundHeight + 3);
         b.setWidth(Math.max(40, backgroundWidth - 2 - cw - 14));
         g.nextStratum();
-        com.xorume.emisearchplus.parse.RecipeMatcher hl = esp$highlight;
+        com.xorume.emisearchplus.ui.SlotHighlights hl = esp$highlight;
         if (hl != null && !esp$noMatch && currentPage != null) {
             try {
                 for (dev.emi.emi.screen.WidgetGroup grp : currentPage) {
                     for (dev.emi.emi.api.widget.Widget w : grp.widgets) {
-                        if (!(w instanceof dev.emi.emi.api.widget.SlotWidget sw) || !hl.highlights(grp.recipe, sw.getStack(), sw.getRecipe() != null)) continue;
+                        if (!(w instanceof dev.emi.emi.api.widget.SlotWidget sw) || !hl.test(sw, grp.recipe, sw.getStack(), sw.getRecipe() != null)) continue;
                         Bounds sb = sw.getBounds();
                         int sx = grp.x() + sb.x(), sy = grp.y() + sb.y();
                         g.fill(sx + 1, sy + 1, sx + sb.width() - 1, sy + sb.height() - 1, 0x30FFD040);
