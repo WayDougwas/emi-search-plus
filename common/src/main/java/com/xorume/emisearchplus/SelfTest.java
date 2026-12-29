@@ -150,6 +150,15 @@ public final class SelfTest {
             }
         });
 
+        check("a query that is already built is reused, once", () -> {
+            var q = new EmiSearch.CompiledQuery("iron").fullQuery;
+            Queries.READY.set(new Queries.Ready("iron", q));
+            expect("other text", false, new EmiSearch.CompiledQuery("gold").fullQuery == q);
+            expect("same text", true, new EmiSearch.CompiledQuery("iron").fullQuery == q);
+            expect("again", false, new EmiSearch.CompiledQuery("iron").fullQuery == q);
+            return true;
+        });
+
         // EMI's highlight list (EmiSearchWidget.styles) must hold the element type our highlighter produces.
         check("highlight styles match EmiSearchWidget.styles element type", () -> {
             ParameterizedType listType = (ParameterizedType) dev.emi.emi.screen.widget.EmiSearchWidget.class

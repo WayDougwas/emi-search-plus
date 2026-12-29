@@ -21,6 +21,8 @@ public final class HistoryStore {
     public static final List<String> RECIPE_PINNED = new ArrayList<>();
     private static List<String> mainLoaded = new ArrayList<>();
     private static boolean seeded;
+    /** O que está no arquivo. */
+    private static String saved;
 
     private static final class Data {
         List<String> main = new ArrayList<>();
@@ -39,8 +41,10 @@ public final class HistoryStore {
         try {
             Path p = path();
             if (!Files.exists(p)) return;
-            Data d = GSON.fromJson(Files.readString(p, StandardCharsets.UTF_8), Data.class);
+            String json = Files.readString(p, StandardCharsets.UTF_8);
+            Data d = GSON.fromJson(json, Data.class);
             if (d == null) return;
+            saved = json;
             if (d.main != null) mainLoaded = new ArrayList<>(d.main);
             if (d.recipe != null) {
                 RecipeSearchHolder.HISTORY.clear();
@@ -73,7 +77,10 @@ public final class HistoryStore {
             d.recipe = new ArrayList<>(RecipeSearchHolder.HISTORY);
             d.mainPinned = new ArrayList<>(MAIN_PINNED);
             d.recipePinned = new ArrayList<>(RECIPE_PINNED);
-            Files.writeString(path(), GSON.toJson(d), StandardCharsets.UTF_8);
+            String json = GSON.toJson(d);
+            if (json.equals(saved)) return; // chamado ao fechar qualquer tela
+            Files.writeString(path(), json, StandardCharsets.UTF_8);
+            saved = json;
         } catch (Exception e) {
             EmiSearchPlus.LOG.warn("EMI Search Plus: falha ao gravar o histórico", e);
         }

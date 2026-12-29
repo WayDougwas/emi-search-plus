@@ -50,4 +50,28 @@ class NumericTooltipQueryTest {
     void smallDecimalsAreNotThousands() {
         check(false, "speed>1", "Speed: 0.125");
     }
+
+    @Test
+    void changingTheNumberDoesNotReadTheTooltipsAgain() {
+        dev.emi.emi.api.stack.EmiStack[] stacks = {Fakes.withTooltip("Attack Damage 5"), Fakes.withTooltip("Attack Damage 12")};
+        Fakes.index(stacks);
+        dev.emi.emi.search.EmiSearch.tooltips = new net.minecraft.client.searchtree.SuffixArray<>();
+        for (var s : stacks) dev.emi.emi.search.EmiSearch.tooltips.add(new dev.emi.emi.search.SearchStack(s), "attack damage");
+        dev.emi.emi.search.EmiSearch.tooltips.generate();
+        try {
+            var over1 = NumericTooltipQuery.tryCreate("attack damage>1");
+            assertEquals(true, over1.matches(stacks[0]) && over1.matches(stacks[1]));
+            int reads = Fakes.tooltipReads;
+            var over10 = NumericTooltipQuery.tryCreate("attack damage>10");
+            assertEquals(false, over10.matches(stacks[0]));
+            assertEquals(true, over10.matches(stacks[1]));
+            assertEquals(reads, Fakes.tooltipReads, "tooltips read again");
+
+            Fakes.index(stacks);
+            NumericTooltipQuery.tryCreate("attack damage>10");
+            assertEquals(reads + 2, Fakes.tooltipReads, "a new index reads them again");
+        } finally {
+            Fakes.bootstrap();
+        }
+    }
 }

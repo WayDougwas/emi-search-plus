@@ -28,11 +28,15 @@ public abstract class SearchWorkerMixin {
     @Inject(method = "run", at = @At("HEAD"))
     private void esp$fallback(CallbackInfo ci) {
         Queries.FUZZY_PASS.set(false);
+        Queries.READY.remove();
         if (!"fallback".equalsIgnoreCase(Config.get().fuzzy)) return;
         if (query == null || query.chars().noneMatch(Character::isLetter)) return;
         try {
             EmiSearch.CompiledQuery cq = new EmiSearch.CompiledQuery(query);
-            if (cq.isEmpty() || esp$anyMatch(cq)) return;
+            if (cq.isEmpty() || esp$anyMatch(cq)) {
+                Queries.READY.set(new Queries.Ready(query, cq.fullQuery)); // o run não precisa montá-la de novo
+                return;
+            }
             Queries.FUZZY_PASS.set(true);
         } catch (Throwable ignored) {
         }
@@ -41,11 +45,15 @@ public abstract class SearchWorkerMixin {
     @Inject(method = "run", at = @At("RETURN"))
     private void esp$clear(CallbackInfo ci) {
         Queries.FUZZY_PASS.set(false);
+        Queries.READY.remove();
     }
 
+    /** Algum resultado? Também true se já há uma busca mais nova: o run desiste logo em seguida. */
     @Unique
     private boolean esp$anyMatch(EmiSearch.CompiledQuery cq) {
+        int n = 0;
         for (EmiIngredient ing : source) {
+            if ((++n & 1023) == 0 && EmiSearch.searchThread != Thread.currentThread()) return true;
             for (EmiStack s : ing.getEmiStacks()) {
                 if (cq.test(s)) return true;
             }

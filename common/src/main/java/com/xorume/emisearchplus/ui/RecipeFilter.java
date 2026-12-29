@@ -34,11 +34,17 @@ public final class RecipeFilter {
         }, 150, TimeUnit.MILLISECONDS);
     }
 
-    /** Mapa filtrado (sem categorias vazias), ou null se cancelado (stale.getAsBoolean() virou true). */
-    public static Map<EmiRecipeCategory, List<EmiRecipe>> filter(Map<EmiRecipeCategory, List<EmiRecipe>> all, String text,
-                                                                RecipeMatcher.Context ctx, BooleanSupplier stale) {
+    /**
+     * recipes: mapa filtrado, sem categorias vazias; matcher: o que filtrou, já com os resultados em cache, para o
+     * destaque dos slots (a thread de fundo não o usa mais).
+     */
+    public record Result(Map<EmiRecipeCategory, List<EmiRecipe>> recipes, RecipeMatcher matcher) {}
+
+    /** null se cancelado (stale.getAsBoolean() virou true). */
+    public static Result filter(Map<EmiRecipeCategory, List<EmiRecipe>> all, String text,
+                                RecipeMatcher.Context ctx, BooleanSupplier stale) {
         RecipeMatcher m = new RecipeMatcher(text, ctx);
-        if (m.empty) return new LinkedHashMap<>(all);
+        if (m.empty) return new Result(new LinkedHashMap<>(all), m);
         Map<EmiRecipeCategory, List<EmiRecipe>> out = new LinkedHashMap<>();
         int n = 0;
         for (Map.Entry<EmiRecipeCategory, List<EmiRecipe>> e : all.entrySet()) {
@@ -52,7 +58,7 @@ public final class RecipeFilter {
             }
             if (!keep.isEmpty()) out.put(e.getKey(), keep);
         }
-        return out;
+        return new Result(out, m);
     }
 
     public static int count(Map<?, ? extends List<?>> m) {

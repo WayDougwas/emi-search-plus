@@ -36,6 +36,20 @@ public final class Queries {
     /** Tipo do último token lido pelo parser original do EMI (modo "emi"). */
     public static final ThreadLocal<dev.emi.emi.search.QueryType> EMI_TYPE = new ThreadLocal<>();
 
+    /** Query que o SearchWorker já montou para este texto; o próximo CompiledQuery igual da mesma thread a aproveita. */
+    public record Ready(String text, Query query) {}
+    public static final ThreadLocal<Ready> READY = new ThreadLocal<>();
+    /** O CompiledQuery sendo construído terá a query trocada no fim: não monta as folhas do EMI à toa. */
+    public static final ThreadLocal<Boolean> SKIP_EMI = ThreadLocal.withInitial(() -> false);
+    /** Ligado ao refazer a query com o parser do EMI, quando o Extended+ falha. */
+    public static final ThreadLocal<Boolean> ONLY_EMI = ThreadLocal.withInitial(() -> false);
+
+    /** A query pronta para este texto, se houver. */
+    public static Ready ready(CharSequence text) {
+        Ready r = READY.get();
+        return r != null && r.text().contentEquals(text) ? r : null;
+    }
+
     private Queries() {}
 
     // ---------------------------------------------------------------- lógicas
