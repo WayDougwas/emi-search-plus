@@ -12,7 +12,7 @@
 - **Recipe search bar**: `<inputs`, `>outputs`, `^catalysts`, `!category`, `?inv`. Matching slots are highlighted.
 - **More prefixes**: `&id`, `%tab`, `~type`, `=whole word`, `$tooltip>number`, and `*` wildcards.
 - **Smarter matching**: ignores accents, also searches English names, understands initials, and tolerates typos.
-- **Quality of life**: autocomplete, pinned history, result counter, a "search by" menu for the hovered item, a calculator, and an in-game help screen (F1).
+- **Quality of life**: autocomplete for mods, tags, ids, tabs and item names, scrollable and pinned history, result counter, a "search by" menu for the hovered item, a calculator, and an in-game help screen (F1).
 - **Configurable** from EMI's own config screen.
 
 ## Quick reference
@@ -81,7 +81,7 @@ The self-test doesn't join a world. Check the recipe search bar, slot highlighti
 
 ## Publishing a release
 
-Releases come from the **Release** workflow (`.github/workflows/release.yml`); the **Build** workflow only builds every push and pull request and keeps the jars as run artifacts. Releases are started by hand only: **Actions > Release > Run workflow**, on the branch. It creates the tag `v<mod_version>+<mc>` (for example `v1.7.0+1.20.1`, with both values from `gradle.properties`) on the commit it built, and stops if that tag already exists. Pushing a tag yourself starts nothing.
+Releases come from the **Release** workflow (`.github/workflows/release.yml`); the **Build** workflow only builds every push and pull request and keeps the jars as run artifacts. Releases are started by hand only: **Actions > Release > Run workflow**, on the branch. It creates the tag `v<mod_version>+<mc>` (for example `v2.1.0+1.20.1`, with both values from `gradle.properties`) on the commit it built, and stops if that tag already exists. Pushing a tag yourself starts nothing.
 
 It builds once, creates a GitHub release with the two jars, and uploads the same jars to CurseForge with `./gradlew publishMods`, one file per loader. Each file is tagged with its Minecraft version, loader, Java 17 and Client, and is linked to EMI (required). The Fabric file is also linked to Fabric API (required) and Mod Menu (optional).
 

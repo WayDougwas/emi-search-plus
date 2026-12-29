@@ -99,13 +99,15 @@ jobs:
               FILES=$(jq -c --arg mc "${mc}" --arg loader "${loader}" --arg jar "${jar}" '. + [{mc: $mc, loader: $loader, jar: $jar}]' <<< "${FILES}")
             done
           done
+          # The release notes: this version's changelog without its title, which the release already has
+          tail -n +2 CHANGELOG.md > dist/NOTES.md
           ls -l dist
           echo "files=${FILES}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
           name: release-jars
-          path: dist/*.jar
+          path: dist/
           if-no-files-found: error
 
   # The only job that can write to the repository. It runs no project code.
@@ -132,7 +134,7 @@ jobs:
             --target "${GITHUB_SHA}" \
             --title "EMI Search Plus (EMIS+) ${TAG#v}" \
             --prerelease="${PRERELEASE}" \
-            --generate-notes
+            --notes-file dist/NOTES.md
 
   # One CurseForge file per Minecraft version and loader (Mod Publish Plugin, see each loader's build.gradle).
   # One job each, so re-running the failed ones never uploads a file twice.
