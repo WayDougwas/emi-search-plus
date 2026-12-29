@@ -36,12 +36,21 @@ public final class Config {
     /** Lista de sugestões (@mod, #tag, &id, %aba) e histórico. */
     public boolean autocomplete = true;
     public int maxSuggestions = 8;
+    /** Sugere nomes de itens ao digitar sem prefixo: "recipes" (só na barra de receitas), "always" ou "off". */
+    public String nameSuggestions = "recipes";
+    /** Esconde das sugestões de @ os mods sem nenhum item no EMI (bibliotecas, o próprio EMI, o loader). */
+    public boolean hideEmptyMods = true;
     /** Calculadora na barra de pesquisa (64*9+12). */
     public boolean calculator = true;
 
     private static Config instance = new Config();
 
     public static Config get() { return instance; }
+
+    /** Sugerir nomes de itens nesta barra? */
+    public boolean suggestNames(boolean recipeBar) {
+        return "always".equalsIgnoreCase(nameSuggestions) || (recipeBar && !"off".equalsIgnoreCase(nameSuggestions));
+    }
 
     public boolean extendedPlus() { return !"emi".equalsIgnoreCase(searchMode); }
 

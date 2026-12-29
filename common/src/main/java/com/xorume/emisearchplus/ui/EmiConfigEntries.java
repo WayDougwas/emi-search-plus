@@ -63,6 +63,19 @@ public final class EmiConfigEntries {
         }
     }
 
+    public enum NameSuggestions implements ConfigEnum {
+        RECIPES, ALWAYS, OFF;
+
+        @Override public String getName() { return name().toLowerCase(Locale.ROOT); }
+
+        @Override public Component getText() { return Component.translatable("emisearchplus.config.nameSuggestions." + getName()); }
+
+        static NameSuggestions of(String s) {
+            for (NameSuggestions n : values()) if (n.getName().equalsIgnoreCase(s)) return n;
+            return RECIPES;
+        }
+    }
+
     private static List<ClientTooltipComponent> tooltip(String key) {
         List<ClientTooltipComponent> out = new ArrayList<>();
         for (String line : Component.translatable(key).getString().split("\n")) {
@@ -147,6 +160,9 @@ public final class EmiConfigEntries {
         entries.add(bool(screen, search, "autocomplete", () -> c.autocomplete, v -> c.autocomplete = v));
         entries.add(new IntWidget(label("maxSuggestions"), tooltip("emisearchplus.config.maxSuggestions.tooltip"), search,
                 mutator(screen, () -> c.maxSuggestions, v -> c.maxSuggestions = Math.max(1, Math.min(20, v)))));
+        entries.add(new EnumWidget(label("nameSuggestions"), tooltip("emisearchplus.config.nameSuggestions.tooltip"), search,
+                mutator(screen, () -> (ConfigEnum) NameSuggestions.of(c.nameSuggestions), v -> c.nameSuggestions = ((NameSuggestions) v).getName()), v -> true));
+        entries.add(bool(screen, search, "hideEmptyMods", () -> c.hideEmptyMods, v -> c.hideEmptyMods = v));
         entries.add(bool(screen, search, "calculator", () -> c.calculator, v -> c.calculator = v));
 
         for (int i = 0; i < entries.size(); i++) {
